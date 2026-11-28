@@ -41,7 +41,7 @@ export interface DeliveryPort {
 
 /** Checks a human approval against current content (`InMemoryApprovals` or a durable equivalent). */
 export interface DeliveryApprovals {
-  check(subject: string, currentContent: unknown): ApprovalCheck;
+  check(subject: string, currentContent: unknown): ApprovalCheck | Promise<ApprovalCheck>;
 }
 
 /** The delivery approval is bound to the verification binding hash (P5-03). */
@@ -226,7 +226,7 @@ export async function runDeliverStep(
   const verified = lastVerification(entries);
   if (!verified || verified.result.overall !== 'passed') return refuse('not_verified');
 
-  const approval = deps.approvals.check(
+  const approval = await deps.approvals.check(
     deliveryApprovalSubject(runId),
     verified.result.bindingHash,
   );

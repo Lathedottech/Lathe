@@ -25,3 +25,4 @@ export * from './evidence/index.js';
 export * from './approvals/index.js';
 export * from './pipeline/index.js';
 export * from './api/index.js';
+export * from './db/stores/index.js';

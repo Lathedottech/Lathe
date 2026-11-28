@@ -25,7 +25,7 @@ export interface PlanSource {
 }
 /** Checks a human approval against the current content hash (P3-03). */
 export interface PlanApprovalChecker {
-  check(subject: string, currentContent: unknown): ApprovalCheck;
+  check(subject: string, currentContent: unknown): ApprovalCheck | Promise<ApprovalCheck>;
 }
 /** Stores the verified-to-be-clean combined patch for the verify step (P5-03). */
 export interface PatchStore {
@@ -452,7 +452,7 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       `Build step needs PLANNED, run is ${current.state}`,
     );
   const plan = await deps.plans.get(runId);
-  const approval = deps.approvals.check(planApprovalSubject(runId), plan);
+  const approval = await deps.approvals.check(planApprovalSubject(runId), plan);
   if (!approval.ok) {
     const reason: BuildRefusalReason =
       approval.reason === 'stale' ? 'plan_stale' : 'plan_not_approved';

@@ -25,4 +25,4 @@ export {
   type TransitionDecision,
   type TransitionOptions,
 } from './run-store.js';
-export { PgRunStore } from './pg-run-store.js';
+export { PgRunStore, PgTxRunStore } from './pg-run-store.js';

@@ -1,7 +1,7 @@
 import { eq, max, notInArray } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { z } from 'zod';
-import { withTenant, type OrgId } from '@lathe/application-foundation';
+import { withTenant, type OrgId, type TenantTx } from '@lathe/application-foundation';
 import { runEvents, runs } from '../db/schema.js';
 import { RunStateError } from './errors.js';
 import { RUN_STATES, TERMINAL_STATES, type RunSnapshot } from './state-machine.js';
@@ -34,10 +34,51 @@ function toSnapshot(row: unknown): RunSnapshot {
 }
 
 /**
- * Postgres RunStore. Each transition is one `withTenant` transaction: lock the
- * run row, decide, update `runs`, append a `run_events` row. The row lock
- * serialises concurrent transitions, so `seq` has no gaps or duplicates.
+ * Locks the run row, decides, updates `runs` and appends a `run_events` row, all in
+ * the caller's tenant transaction. The row lock serialises concurrent transitions,
+ * so `seq` has no gaps or duplicates.
  */
+async function transitionInTx(
+  tx: TenantTx,
+  orgId: OrgId,
+  runId: string,
+  decide: (current: RunSnapshot) => TransitionDecision,
+  capability?: EngineCapability,
+): Promise<RunSnapshot> {
+  const [row] = await tx.select().from(runs).where(eq(runs.id, runId)).for('update');
+  if (!row) throw new RunStateError('run_not_found', 'Run not found');
+  const current = toSnapshot(row);
+  const decision = decide(current);
+  const next = decision.next;
+  assertValidDecision(current, next, capability);
+  const event = buildTransitionEvent(current, next, decision.reason);
+  const [last] = await tx
+    .select({ seq: max(runEvents.seq) })
+    .from(runEvents)
+    .where(eq(runEvents.runId, runId));
+  await tx
+    .update(runs)
+    .set({ state: next.state, repairAttempts: next.repairAttempts, updatedAt: new Date() })
+    .where(eq(runs.id, runId));
+  await tx.insert(runEvents).values({
+    orgId,
+    runId,
+    seq: (last?.seq ?? -1) + 1,
+    type: event.type,
+    payload: event.payload,
+  });
+  return next;
+}
+
+async function listNonTerminalInTx(tx: TenantTx): Promise<readonly RunSnapshot[]> {
+  const rows = await tx
+    .select()
+    .from(runs)
+    .where(notInArray(runs.state, [...TERMINAL_STATES]));
+  return rows.map(toSnapshot);
+}
+
+/** Postgres RunStore. Each transition is its own `withTenant` transaction. */
 export class PgRunStore implements RunStore {
   constructor(
     private readonly db: NodePgDatabase,
@@ -49,40 +90,38 @@ export class PgRunStore implements RunStore {
     decide: (current: RunSnapshot) => TransitionDecision,
     capability?: EngineCapability,
   ): Promise<RunSnapshot> {
-    return withTenant(this.db, this.orgId, async (tx) => {
-      const [row] = await tx.select().from(runs).where(eq(runs.id, runId)).for('update');
-      if (!row) throw new RunStateError('run_not_found', 'Run not found');
-      const current = toSnapshot(row);
-      const decision = decide(current);
-      const next = decision.next;
-      assertValidDecision(current, next, capability);
-      const event = buildTransitionEvent(current, next, decision.reason);
-      const [last] = await tx
-        .select({ seq: max(runEvents.seq) })
-        .from(runEvents)
-        .where(eq(runEvents.runId, runId));
-      await tx
-        .update(runs)
-        .set({ state: next.state, repairAttempts: next.repairAttempts, updatedAt: new Date() })
-        .where(eq(runs.id, runId));
-      await tx.insert(runEvents).values({
-        orgId: this.orgId,
-        runId,
-        seq: (last?.seq ?? -1) + 1,
-        type: event.type,
-        payload: event.payload,
-      });
-      return next;
-    });
+    return withTenant(this.db, this.orgId, (tx) =>
+      transitionInTx(tx, this.orgId, runId, decide, capability),
+    );
   }
 
   async listNonTerminal(): Promise<readonly RunSnapshot[]> {
-    return withTenant(this.db, this.orgId, async (tx) => {
-      const rows = await tx
-        .select()
-        .from(runs)
-        .where(notInArray(runs.state, [...TERMINAL_STATES]));
-      return rows.map(toSnapshot);
-    });
+    return withTenant(this.db, this.orgId, (tx) => listNonTerminalInTx(tx));
+  }
+}
+
+/**
+ * RunStore that runs inside an outer tenant transaction (the API request
+ * transaction), so a transition commits or rolls back together with the audit
+ * event written by the same transaction. The caller owns the transaction. The
+ * transaction must come from `withTenant` for the same org: the RLS context is
+ * set there, and a transaction for another org sees no run (`run_not_found`).
+ */
+export class PgTxRunStore implements RunStore {
+  constructor(
+    private readonly tx: TenantTx,
+    private readonly orgId: OrgId,
+  ) {}
+
+  transition(
+    runId: string,
+    decide: (current: RunSnapshot) => TransitionDecision,
+    capability?: EngineCapability,
+  ): Promise<RunSnapshot> {
+    return transitionInTx(this.tx, this.orgId, runId, decide, capability);
+  }
+
+  listNonTerminal(): Promise<readonly RunSnapshot[]> {
+    return listNonTerminalInTx(this.tx);
   }
 }
