@@ -41,3 +41,27 @@ Each P9 task report states which parts of the reference were used and which were
 _B: acknowledge here and link the PRs that apply this._
 
 - **2026-11-27, B (frontend): acknowledged.** P9-02 (branch `task/P9-02-workspace-shell`, report `docs/reports/P9-02-frontend.md`) applies the P9-02 nav exactly (Overview, Projects, Specifications, Factory Runs, Agents, Verification, Deliveries, Settings), shows the user's role in the org instead of a plan name, and shows no invented numbers or agent counts. Agents lists real `GET /v1/agents` profiles. Glass and glow styling is not applied yet; the shell uses the existing P9-00 tokens and components only.
+## Update Nov 28: Support Desk and Team Operations (P6-05, P7-04)
+
+Reference image: `docs/design/reference/apps-reference.webp` (landing page and Workspace on top, Support Desk and Team Operations below).
+
+Use the same look in both apps: the sidebar with the Lathe mark, the breadcrumb (`Lathe / Support Desk`), stat cards, tables with status chips, and the primary action at the top right ("New Ticket", "New Project"). Build it with the P9-00 tokens and primitives. Each app keeps its own copy of the tokens (`apps/<app>/src/styles/tokens.css`), so keep them in sync with `apps/workspace`.
+
+Content changes required:
+
+| In the reference | Problem | Do instead |
+|---|---|---|
+| Trend arrows and percentages ("-12%", "+27%", "89% On Track") | Invented numbers | Real counts from the app's own data; no trends until history exists |
+| "SLA Breaches 2" and the SLA column | Fine if real | Use P6-02: breached and at-risk counts from the SLA queries, due time per ticket |
+| "Resolved (7d)", "Reports" page | No 7-day history or reports exist | Drop, or show "Resolved" as a plain count |
+| Sidebar links to Workspace and the other app | The apps are separate deployments with separate sessions and databases | Plain external links at most, opening the other URL; never share a session or call another app's API |
+| "Knowledge Base" in the Support Desk menu | Built by Lathe in the demo (P6-04) | Show it only after the module is merged; until then hide it, never a placeholder page |
+| "Resources" in Team Operations | P7-03 (Lathe-generated, may be cut) | Same rule as Knowledge Base |
+| "Acme Org / Enterprise" | Plans and billing are non-goals | Org name plus the user's role |
+| Workspace "Active Projects" with progress bars and "Factory Engine v0.2.0 Planning" | Invented progress; the Engine is not a project in the Workspace | Real runs and their state from the Engine API |
+| "Agents 4 Online", "Verifications 38" | Not real | "Runs in progress" and "Verified runs" counts from the Engine, or omit |
+| Team Operations "Active Projects" percentages | No progress model exists | Task counts per state (open, in progress, done) |
+
+Role rules stay as built: requesters see only their own tickets and no internal notes; team and project visibility follows the scope rules (P7-01), with explicit denies hiding a project.
+
+Acceptance for P6-05 and P7-04: every number on screen comes from a real query, every action shown is one the user's role can perform (the server still enforces), empty states are honest, and the "no hard-coded colors" check passes.
