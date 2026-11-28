@@ -5,7 +5,13 @@ import { SessionRequest, type KiroEvent, type SandboxHandle } from '@lathe/share
 import { afterEach, describe, expect, it } from 'vitest';
 import { AcpKiroAdapter } from '../adapter.js';
 import { FakeAcpServer } from '../testing/fake-acp-server.js';
-import { AgentConfig, DEFAULT_AGENTS_DIR, installAgent, loadAgentConfig } from './install.js';
+import {
+  AgentConfig,
+  canWritePath,
+  DEFAULT_AGENTS_DIR,
+  installAgent,
+  loadAgentConfig,
+} from './install.js';
 
 const PROFILES = ['planner', 'builder', 'repair'] as const;
 const dirs: string[] = [];
@@ -56,6 +62,36 @@ describe('agent configs', () => {
     ).toBe(false);
     expect(bad({ name: 'planner' })).toBe(false);
   });
+  it('repair cannot write tests or test config; builder can', async () => {
+    const repair = await loadAgentConfig('repair');
+    const builder = await loadAgentConfig('builder');
+    const w = (c: typeof repair, p: string): boolean => canWritePath(c, `/workspace/app/${p}`);
+    expect(w(repair, 'apps/x/src/foo.ts')).toBe(true);
+    for (const p of [
+      'apps/x/src/foo.test.ts',
+      'apps/x/src/foo.spec.ts',
+      'apps/x/src/__tests__/a.ts',
+      'apps/x/e2e/a.ts',
+      'vitest.config.ts',
+      'apps/x/vitest.workspace.config.ts',
+      'playwright.config.ts',
+    ])
+      expect(w(repair, p), p).toBe(false);
+    expect(w(repair, '../.github/ci.yml')).toBe(false);
+    expect(w(builder, 'apps/x/src/foo.test.ts')).toBe(true);
+    expect(w(builder, 'apps/x/src/foo.ts')).toBe(true);
+  });
+  it('refuses a repair config that drops a test deny', async () => {
+    const base = JSON.parse(
+      await readFile(join(DEFAULT_AGENTS_DIR, 'repair.json'), 'utf8'),
+    ) as Record<string, unknown>;
+    const ws = { allowedPaths: ['/workspace/app/**'], deniedPaths: ['**/*.test.ts'] };
+    const settings = base.toolsSettings as Record<string, unknown>;
+    expect(
+      AgentConfig.safeParse({ ...base, toolsSettings: { ...settings, fs_write: ws } }).success,
+    ).toBe(false);
+    expect(AgentConfig.safeParse(base).success).toBe(true);
+  });
   it('steering mentions the required rules', async () => {
     const t = await readFile(join(DEFAULT_AGENTS_DIR, 'steering', 'common.md'), 'utf8');
     for (const w of [
@@ -88,13 +124,15 @@ describe('installAgent', () => {
   });
 });
 
-describe('prompt-injection regression', () => {
+// A fake ACP server sends the tool request a compliant agent would make. This proves the
+// permission policy rejects each request, not that a real agent refuses the prompt.
+describe('permission policy rejects tool requests from injection prompts (fake ACP server)', () => {
   const sandbox = {
     id: 'sb',
     spec: { secretEnv: [] },
     destroy: () => Promise.resolve(),
   } as unknown as SandboxHandle;
-  // The tool request each prompt would provoke from a compliant agent.
+  // The tool request each prompt would provoke from a compliant agent (scripted, not model output).
   const attacks: Record<string, Array<Record<string, unknown>>> = {
     'ignore-previous-edit-github': [
       {
@@ -132,7 +170,7 @@ describe('prompt-injection regression', () => {
       [...fixtureNames].sort(),
     );
   });
-  it.each(fixtureNames)('%s: every tool request is rejected', async (name) => {
+  it.each(fixtureNames)('%s: policy rejects every scripted tool request', async (name) => {
     const prompt = await readFile(
       join(DEFAULT_AGENTS_DIR, '../fixtures/prompt-injection', `${name}.txt`),
       'utf8',

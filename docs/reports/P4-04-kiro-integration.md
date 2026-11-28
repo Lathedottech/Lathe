@@ -6,7 +6,7 @@ P4-04, partially completed. Configs, install, tests and injection regression are
 ## 2. Files created or modified
 - `integrations/kiro/agents/{planner,builder,repair}.json`
 - `integrations/kiro/agents/steering/{common,planner,builder,repair}.md`
-- `integrations/kiro/src/agents/{install.ts,index.ts,install.test.ts}`, export added in `src/index.ts`
+- `integrations/kiro/src/agents/{install.ts,index.ts,install.test.ts}` (review fix: repair deny paths, test titles), export added in `src/index.ts`
 - `integrations/kiro/fixtures/prompt-injection/*.txt` (4 files)
 - `integrations/kiro/scripts/check-agents.ts`
 - `docs/reports/P4-04-kiro-integration.md`
@@ -14,7 +14,8 @@ P4-04, partially completed. Configs, install, tests and injection regression are
 ## 3. Technical decisions
 - Zod `AgentConfig` is strict: tools limited to `fs_read` and `fs_write`, empty `mcpServers`, `includeMcpJson: false`, write paths only `/workspace/app/**`, planner cannot hold a write tool. Rejected: a free-form tool list checked at runtime by Kiro.
 - Install copies only the config and its steering into `<workDir>/.kiro/`. Rejected: copying the whole agents directory.
-- Injection tests send the tool request a compliant agent would make through the real adapter permission policy and the fake ACP server. Rejected: scoring model replies, which is nondeterministic.
+- The permission policy rejects tool requests from injection prompts tests script a fake ACP server to send the tool request a compliant agent would make, and check the adapter permission policy rejects each one. They prove the policy, not that a real agent refuses the prompt. Rejected: scoring model replies, which is nondeterministic.
+- The repair agent's s_write has deniedPaths for tests and test config (**/*.test.ts, **/*.spec.ts, **/__tests__/**, **/e2e/**, **/vitest*.config.*, **/playwright*.config.*). AgentConfig refuses a repair config that omits any of them, and canWritePath applies deny-wins matching. The builder keeps writing tests. Rejected: adding the deny to the shared-contracts permissionPolicy (owned by architect).
 - `execute` is never listed; the adapter policy also denies it.
 
 ## 4. Tests executed
@@ -26,11 +27,13 @@ P4-04, partially completed. Configs, install, tests and injection regression are
 ## 5. Test results
 - install: exit 0. typecheck: exit 0. lint: exit 0. prettier: exit 0.
 - test: 47 files passed, 648 tests passed, 5 skipped (653), exit 0.
-- check-agents: exit 2, `not run: kiro-cli needs a login (agent validate)`. Docker 29.9.2 was up and image `lathe/sandbox:p4-02` exists.
+- check-agents: NOT RUN to completion (exit 2, `not run: kiro-cli needs a login (agent validate)`). scripts/check-agents.ts needs the sandbox image and a Kiro login; the login is a human action. Docker 29.9.2 was up and image `lathe/sandbox:p4-02` exists.
 
 ## 6. Remaining issues
 - "Configs load in the pinned CLI" is unverified until a human logs in; then run the check-agents script.
-- The injection tests check the adapter policy, not live model behavior.
+- The injection tests check the adapter policy with scripted tool requests, not live model behavior.
+- The repair test deny is enforced by the config (deniedPaths, honored by the pinned CLI only once check-agents runs) and install-time validation. The adapter permissionPolicy has no deny list, so it does not enforce it.
+- Review items 1 (rebase after #33 merges) and 2 (security review) are pending.
 - Steering text is checked by keyword only.
 
 ## 7. Dependencies or blockers

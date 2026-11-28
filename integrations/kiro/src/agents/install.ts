@@ -15,6 +15,16 @@ const Tool = z.enum(AGENT_TOOLS);
 const READ_PATHS = ['/workspace/app/**', '/workspace/application-foundation/**'] as const;
 const WRITE_PATHS = ['/workspace/app/**'] as const;
 
+/** The repair agent fixes code, so it may not edit tests or test configuration. */
+export const REPAIR_DENIED_WRITE_GLOBS = [
+  '**/*.test.ts',
+  '**/*.spec.ts',
+  '**/__tests__/**',
+  '**/e2e/**',
+  '**/vitest*.config.*',
+  '**/playwright*.config.*',
+] as const;
+
 const AllowedPaths = (allowed: readonly string[]) =>
   z.strictObject({
     allowedPaths: z
@@ -35,7 +45,9 @@ export const AgentConfig = z
     allowedTools: z.array(Tool).min(1),
     toolsSettings: z.strictObject({
       fs_read: AllowedPaths(READ_PATHS).optional(),
-      fs_write: AllowedPaths(WRITE_PATHS).optional(),
+      fs_write: AllowedPaths(WRITE_PATHS)
+        .extend({ deniedPaths: z.array(z.string().min(1)).max(20).optional() })
+        .optional(),
     }),
     resources: z.array(z.string().regex(/^file:\/\/\.kiro\/steering\/[a-z-]+\.md$/)).min(1),
   })
@@ -46,8 +58,37 @@ export const AgentConfig = z
     if (c.name === 'planner' && writes) issue('the planner has no write tool');
     if (writes && !c.toolsSettings.fs_write) issue('fs_write needs allowedPaths');
     if (!writes && c.toolsSettings.fs_write) issue('fs_write settings without the tool');
+    if (c.name === 'repair') {
+      const denied = c.toolsSettings.fs_write?.deniedPaths ?? [];
+      for (const g of REPAIR_DENIED_WRITE_GLOBS)
+        if (!denied.includes(g)) issue(`the repair agent must deny writes to ${g}`);
+    }
   });
 export type AgentConfig = z.infer<typeof AgentConfig>;
+
+function globToRegExp(glob: string): RegExp {
+  let re = '';
+  for (let i = 0; i < glob.length; i += 1) {
+    const ch = glob.charAt(i);
+    if (glob.startsWith('**/', i)) {
+      re += '(?:.*/)?';
+      i += 2;
+    } else if (glob.startsWith('**', i)) {
+      re += '.*';
+      i += 1;
+    } else if (ch === '*') re += '[^/]*';
+    else re += ch.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
+/** True when the config lets the agent write `path` (absolute, container side). Deny wins. */
+export function canWritePath(config: AgentConfig, path: string): boolean {
+  const s = config.toolsSettings.fs_write;
+  if (!s || path.split('/').includes('..')) return false;
+  if (s.deniedPaths?.some((g) => globToRegExp(g).test(path))) return false;
+  return s.allowedPaths.some((g) => globToRegExp(g).test(path));
+}
 
 export const DEFAULT_AGENTS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '../../agents');
 

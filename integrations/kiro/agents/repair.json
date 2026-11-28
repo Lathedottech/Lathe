@@ -6,7 +6,15 @@
   "name": "repair",
   "toolsSettings": {
     "fs_write": {
-      "allowedPaths": ["/workspace/app/**"]
+      "allowedPaths": ["/workspace/app/**"],
+      "deniedPaths": [
+        "**/*.test.ts",
+        "**/*.spec.ts",
+        "**/__tests__/**",
+        "**/e2e/**",
+        "**/vitest*.config.*",
+        "**/playwright*.config.*"
+      ]
     },
     "fs_read": {
       "allowedPaths": ["/workspace/app/**", "/workspace/application-foundation/**"]
