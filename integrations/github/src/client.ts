@@ -29,7 +29,9 @@ export type GitHubDeliveryErrorCode =
   | 'forbidden_endpoint'
   | 'request_failed'
   | 'bad_response'
-  | 'patch_apply_failed';
+  | 'patch_apply_failed'
+  | 'non_utf8_file'
+  | 'delivery_conflict';
 
 export class GitHubDeliveryError extends Error {
   readonly code: GitHubDeliveryErrorCode;
@@ -48,7 +50,17 @@ const SHA1 = /^[a-f0-9]{40}$/;
 const RUN_ID = /^[a-f0-9-]{36}$/;
 const LATHE_BRANCH = /^lathe\/[a-z0-9-]+\/[a-f0-9-]{36}$/;
 const EVIDENCE_PATH = /^\.lathe\/evidence\/[a-f0-9-]{36}\/[A-Za-z0-9._-]+$/;
-const FORBIDDEN_PREFIXES = ['.git/', '.github/', 'packages/verification-harness/'];
+// Second line of defence. The Engine runs the authoritative check
+// (services/factory-engine/src/pipeline/protected-paths.ts) before calling this
+// client. This package may import only @lathe/shared-contracts, so the list is
+// duplicated here and MUST be kept equal to PROTECTED_PATHS and PROTECTED_NAMES there.
+const FORBIDDEN_DIRS = [
+  '.github',
+  '.kiro',
+  'packages/verification-harness',
+  'packages/shared-contracts',
+] as const;
+const FORBIDDEN_NAMES: ReadonlySet<string> = new Set(['.git', '.gitattributes', '.gitmodules']);
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_FILES = 200;
 
@@ -56,6 +68,11 @@ const MAX_FILES = 200;
 const ALLOWED: readonly { readonly method: string; readonly path: RegExp }[] = [
   { method: 'GET', path: /^\/contents\/[^?#]+\?ref=[a-f0-9]{40}$/ },
   { method: 'GET', path: /^\/git\/commits\/[a-f0-9]{40}$/ },
+  { method: 'GET', path: /^\/git\/ref\/heads\/lathe\/[a-z0-9-]+\/[a-f0-9-]{36}$/ },
+  {
+    method: 'GET',
+    path: /^\/pulls\?state=open&head=[A-Za-z0-9._-]+%3Alathe%2F[a-z0-9-]+%2F[a-f0-9-]{36}$/,
+  },
   { method: 'POST', path: /^\/git\/refs$/ },
   { method: 'POST', path: /^\/git\/blobs$/ },
   { method: 'POST', path: /^\/git\/trees$/ },
@@ -65,7 +82,12 @@ const ALLOWED: readonly { readonly method: string; readonly path: RegExp }[] = [
 ];
 
 const ShaObject = z.object({ sha: z.string().regex(SHA1) });
+const TipCommit = z.object({
+  tree: ShaObject,
+  parents: z.array(ShaObject),
+});
 const CommitResponse = z.object({ sha: z.string().regex(SHA1), tree: ShaObject });
+const RefResponse = z.object({ object: z.object({ sha: z.string().regex(SHA1) }) });
 const PullResponse = z.object({
   number: z.number().int().min(1),
   html_url: z.url(),
@@ -142,10 +164,19 @@ export class GitHubDeliveryClient {
     if (!SHA1.test(input.baseCommit))
       throw new GitHubDeliveryError('invalid_input', 'invalid base commit');
     const branch = deliveryBranchName(input.project, input.runId);
-    await this.#send('create branch', 'POST', '/git/refs', {
-      ref: `refs/heads/${branch}`,
-      sha: input.baseCommit,
-    });
+    // Idempotent: a branch left by an earlier attempt is reused when it is still
+    // the base commit or a single commit on top of it (commitPatch checks the tree).
+    const tip = await this.#readRef(branch);
+    if (tip === null) {
+      await this.#send('create branch', 'POST', '/git/refs', {
+        ref: `refs/heads/${branch}`,
+        sha: input.baseCommit,
+      });
+    } else if (tip !== input.baseCommit) {
+      const tipCommit = await this.#readCommit(tip);
+      if (tipCommit.parents[0] !== input.baseCommit || tipCommit.parents.length !== 1)
+        throw conflict('branch exists on a different base');
+    }
     return { branch };
   }
 
@@ -185,7 +216,7 @@ export class GitHubDeliveryClient {
       }
       let base = '';
       if (file.kind === 'modify') {
-        base = await this.#sendText(
+        base = await this.#sendUtf8(
           'read base file',
           `/contents/${encodePath(file.path)}?ref=${input.baseCommit}`,
         );
@@ -218,6 +249,16 @@ export class GitHubDeliveryClient {
       }),
     );
     if (!tree.success) throw badResponse('create tree');
+    // Idempotent retry: if the branch tip already has this tree, reuse that commit.
+    const tip = await this.#readRef(input.branch);
+    if (tip === null) throw conflict('delivery branch does not exist');
+    if (tip !== input.baseCommit) {
+      const tipCommit = await this.#readCommit(tip);
+      if (tipCommit.parents.length === 1 && tipCommit.parents[0] === input.baseCommit) {
+        if (tipCommit.tree === tree.data.sha) return { commitSha: tip };
+      }
+      throw conflict('delivery branch holds a different tree');
+    }
     const created = ShaObject.safeParse(
       await this.#send('create commit', 'POST', '/git/commits', {
         message: input.message,
@@ -242,6 +283,17 @@ export class GitHubDeliveryClient {
       throw new GitHubDeliveryError('invalid_input', 'invalid delivery branch');
     if (input.title.length === 0 || input.title.length > 256)
       throw new GitHubDeliveryError('invalid_input', 'invalid title');
+    // Idempotent retry: reuse an open draft PR already opened for this branch.
+    const head = encodeURIComponent(`${this.#owner}:${input.branch}`);
+    const existing = z
+      .array(PullResponse.extend({ head: z.object({ ref: z.string() }) }))
+      .safeParse(await this.#send('list pull requests', 'GET', `/pulls?state=open&head=${head}`));
+    if (!existing.success) throw badResponse('list pull requests');
+    const match = existing.data.find((p) => p.head.ref === input.branch);
+    if (match) {
+      if (!match.draft) throw conflict('an open non-draft pull request exists for this branch');
+      return { number: match.number, url: match.html_url };
+    }
     const pr = PullResponse.safeParse(
       await this.#send('open pull request', 'POST', '/pulls', {
         title: input.title,
@@ -280,7 +332,7 @@ export class GitHubDeliveryClient {
       path.startsWith('/') ||
       path.split('/').some((s) => s === '' || s === '.' || s === '..') ||
       path.includes('\\') ||
-      FORBIDDEN_PREFIXES.some((p) => path.startsWith(p));
+      isForbiddenPath(path);
     if (bad) throw new GitHubDeliveryError('invalid_input', 'patch path is not allowed');
   }
 
@@ -336,7 +388,27 @@ export class GitHubDeliveryClient {
     }
   }
 
-  async #sendText(operation: string, path: string): Promise<string> {
+  async #readRef(branch: string): Promise<string | null> {
+    try {
+      const ref = RefResponse.safeParse(
+        await this.#send('read branch', 'GET', `/git/ref/heads/${branch}`),
+      );
+      if (!ref.success) throw badResponse('read branch');
+      return ref.data.object.sha;
+    } catch (cause) {
+      if (cause instanceof GitHubDeliveryError && cause.status === 404) return null;
+      throw cause;
+    }
+  }
+
+  async #readCommit(sha: string): Promise<{ tree: string; parents: string[] }> {
+    const c = TipCommit.safeParse(await this.#send('read commit', 'GET', `/git/commits/${sha}`));
+    if (!c.success) throw badResponse('read commit');
+    return { tree: c.data.tree.sha, parents: c.data.parents.map((p) => p.sha) };
+  }
+
+  /** Base file content. Refuses anything that is not valid UTF-8 so it is never rewritten lossy. */
+  async #sendUtf8(operation: string, path: string): Promise<string> {
     const response = await this.#raw(
       operation,
       'GET',
@@ -344,10 +416,26 @@ export class GitHubDeliveryClient {
       undefined,
       'application/vnd.github.raw+json',
     );
-    return response.text();
+    try {
+      return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+        await response.arrayBuffer(),
+      );
+    } catch {
+      throw new GitHubDeliveryError('non_utf8_file', `: base file is not valid UTF-8`);
+    }
   }
 }
 
+function conflict(detail: string): GitHubDeliveryError {
+  return new GitHubDeliveryError('delivery_conflict', `delivery conflict: ${detail}`);
+}
+function isForbiddenPath(path: string): boolean {
+  const lower = path.toLowerCase();
+  if (FORBIDDEN_DIRS.some((d) => lower === d || lower.startsWith(`${d}/`))) return true;
+  return lower
+    .split('/')
+    .some((s) => FORBIDDEN_NAMES.has(s.replace(/[. ]+$/, '')) || /^git~\d+$/.test(s));
+}
 function badResponse(operation: string): GitHubDeliveryError {
   return new GitHubDeliveryError('bad_response', `${operation}: unexpected response`);
 }

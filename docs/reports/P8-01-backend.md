@@ -55,3 +55,15 @@ Depends on P5-03 (done). Stacked on #44. Security review and a GitHub test repos
 ## 8. Recommended next task
 
 P8-02 CI verify workflow review, then a composition-root task that wires `GitHubDeliveryClient` to `DeliveryPort`, followed by the real-repo integration run.
+
+## Review fixes (PR #47)
+
+- Protected paths: `deliver.ts` runs the shared `protected-paths.ts` check on every file in `patch.files` and every `diff --git` header before any GitHub call (refusal `path_not_deliverable`). The client keeps its own check as a second line, with a duplicated list (`.git`, `.gitattributes`, `.gitmodules` at any depth, `.github/`, `.kiro/`, `packages/verification-harness/`, `packages/shared-contracts/`). It cannot import the Engine module (dependency rule), so the two lists must be kept equal.
+- Encoding: base files are decoded with `TextDecoder('utf-8', { fatal: true })`. A non-UTF-8 file throws `non_utf8_file` and nothing is committed.
+- Idempotent retries: the branch ref is read first. Same base or one commit on the base is reused. Another base throws `delivery_conflict`. `commitPatch` reuses the tip when its tree equals the new tree, throws `delivery_conflict` when it differs, and never forces. `openDraftPullRequest` lists open PRs for the head branch and reuses a draft one.
+- Tests: client 23 and deliver 21 (44 total with the Engine file). Commands: `pnpm exec vitest run integrations/github services/factory-engine/src/pipeline/deliver.test.ts` (exit 0), both typechecks, eslint and prettier --check on the changed files.
+
+### For the `security` review (required before Done)
+- The client holds the GitHub token (one repository, contents and pull requests only).
+- Commits are authored and committed as the token owner. They are not signed (no GPG or Sigstore signature, no "Verified" badge). Decide whether this is acceptable for the MVP.
+- New allowed endpoints: `GET /git/ref/heads/lathe/...` and `GET /pulls?state=open&head=<owner>:lathe/...`. Both are read-only.

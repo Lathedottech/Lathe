@@ -9,6 +9,7 @@ import {
 } from '../evidence/index.js';
 import type { EngineCapability } from '../orchestrator/capability.js';
 import { RunStateError, transitionRun, type RunStore } from '../orchestrator/index.js';
+import { deliverablePathViolation } from './protected-paths.js';
 import type { PatchSource } from './verify.js';
 import type { SpecSource } from './plan.js';
 
@@ -62,7 +63,8 @@ export type DeliverRefusalReason =
   | 'not_verified'
   | 'approval_missing'
   | 'approval_stale'
-  | 'patch_hash_mismatch';
+  | 'patch_hash_mismatch'
+  | 'path_not_deliverable';
 export type DeliverStepResult =
   | {
       readonly outcome: 'delivered';
@@ -244,6 +246,18 @@ export async function runDeliverStep(
   const patch = stored.data;
 
   const spec = await deps.specs.get(runId);
+
+  // Same protected-path rules as the build step, applied to every file the patch
+  // names (the declared list and every diff header), before any GitHub call.
+  const diffPaths = [...patch.diff.matchAll(/^diff --git a\/(.+) b\/(.+)$/gm)].flatMap((m) => [
+    m[1] ?? '',
+    m[2] ?? '',
+  ]);
+  const unique = new Set([...patch.files, ...diffPaths]);
+  for (const path of unique)
+    if (deliverablePathViolation(path, spec.targetPaths) !== null)
+      return refuse('path_not_deliverable');
+
   const content = buildPullRequestContent({
     runId,
     specTitle: spec.title,

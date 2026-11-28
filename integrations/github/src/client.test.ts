@@ -12,6 +12,7 @@ const RUN = '11111111-1111-4111-8111-111111111111';
 const BASE = 'a'.repeat(40);
 const TREE = 'b'.repeat(40);
 const NEWCOMMIT = 'c'.repeat(40);
+const TREE2 = 'e'.repeat(40);
 
 interface Seen {
   method: string;
@@ -23,13 +24,28 @@ interface Seen {
 const json = (value: unknown, status = 200): Response =>
   new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
 
-function fakeGitHub(options: { failAt?: string; failStatus?: number; draft?: boolean } = {}) {
+interface Ctl {
+  failAt?: string;
+  failStatus?: number;
+  draft?: boolean;
+  content?: Uint8Array | string;
+  refs?: Record<string, string>;
+  commits?: Record<string, { tree: string; parents: string[] }>;
+  pulls?: { number: number; html_url: string; draft: boolean; head: { ref: string } }[];
+}
+
+function fakeGitHub(ctl: Ctl = {}) {
   const seen: Seen[] = [];
+  const refs = new Map<string, string>(Object.entries(ctl.refs ?? {}));
+  const commits = new Map<string, { tree: string; parents: string[] }>(
+    Object.entries({ [BASE]: { tree: TREE, parents: [] }, ...(ctl.commits ?? {}) }),
+  );
   let n = 0;
   const fetchImpl: FetchLike = (url, init) => {
     const body =
       typeof init.body === 'string' ? (JSON.parse(init.body) as Seen['body']) : undefined;
-    const path = new URL(url).pathname.replace('/repos/acme/lathe-demo', '');
+    const u = new URL(url);
+    const path = u.pathname.replace('/repos/acme/lathe-demo', '');
     seen.push({
       method: init.method ?? 'GET',
       url,
@@ -37,26 +53,52 @@ function fakeGitHub(options: { failAt?: string; failStatus?: number; draft?: boo
       headers: init.headers as Record<string, string>,
     });
     const key = `${init.method ?? 'GET'} ${path}`;
-    if (options.failAt !== undefined && key.startsWith(options.failAt))
+    const notFound = Promise.resolve(new Response('{}', { status: 404 }));
+    if (ctl.failAt !== undefined && key.startsWith(ctl.failAt))
       return Promise.resolve(
-        new Response(`secret echo ${TOKEN}`, { status: options.failStatus ?? 500 }),
+        new Response(`secret echo ${TOKEN}`, { status: ctl.failStatus ?? 500 }),
       );
-    if (key.startsWith('GET /contents/')) return Promise.resolve(new Response('line1\nline2\n'));
-    if (key.startsWith('GET /git/commits/'))
-      return Promise.resolve(json({ sha: BASE, tree: { sha: TREE } }));
-    if (key === 'POST /git/refs') return Promise.resolve(json({ ref: 'x' }, 201));
+    if (key.startsWith('GET /contents/'))
+      return Promise.resolve(new Response(ctl.content ?? 'line1\nline2\n'));
+    if (key.startsWith('GET /git/commits/')) {
+      const sha = path.split('/').pop() ?? '';
+      const c = commits.get(sha);
+      return c
+        ? Promise.resolve(
+            json({ sha, tree: { sha: c.tree }, parents: c.parents.map((x) => ({ sha: x })) }),
+          )
+        : notFound;
+    }
+    if (key.startsWith('GET /git/ref/heads/')) {
+      const sha = refs.get(path.slice('/git/ref/heads/'.length));
+      return sha ? Promise.resolve(json({ object: { sha } })) : notFound;
+    }
+    if (key === 'POST /git/refs') {
+      refs.set(String(body?.['ref']).replace('refs/heads/', ''), String(body?.['sha']));
+      return Promise.resolve(json({ ref: 'x' }, 201));
+    }
     if (key === 'POST /git/blobs')
       return Promise.resolve(json({ sha: String(++n).padStart(40, 'd') }, 201));
-    if (key === 'POST /git/trees') return Promise.resolve(json({ sha: 'e'.repeat(40) }, 201));
-    if (key === 'POST /git/commits') return Promise.resolve(json({ sha: NEWCOMMIT }, 201));
-    if (key.startsWith('PATCH /git/refs/heads/')) return Promise.resolve(json({ ref: 'x' }));
+    if (key === 'POST /git/trees') return Promise.resolve(json({ sha: TREE2 }, 201));
+    if (key === 'POST /git/commits') {
+      commits.set(NEWCOMMIT, {
+        tree: String(body?.['tree']),
+        parents: body?.['parents'] as string[],
+      });
+      return Promise.resolve(json({ sha: NEWCOMMIT }, 201));
+    }
+    if (key.startsWith('PATCH /git/refs/heads/')) {
+      refs.set(path.slice('/git/refs/heads/'.length), String(body?.['sha']));
+      return Promise.resolve(json({ ref: 'x' }));
+    }
+    if (key === 'GET /pulls') return Promise.resolve(json(ctl.pulls ?? []));
     if (key === 'POST /pulls')
       return Promise.resolve(
         json(
           {
             number: 7,
             html_url: 'https://github.com/acme/lathe-demo/pull/7',
-            draft: options.draft ?? true,
+            draft: ctl.draft ?? true,
           },
           201,
         ),
@@ -70,9 +112,8 @@ function fakeGitHub(options: { failAt?: string; failStatus?: number; draft?: boo
     baseBranch: 'main',
     fetch: fetchImpl,
   });
-  return { client, seen };
+  return { client, seen, refs, ctl };
 }
-
 const DIFF = [
   'diff --git a/apps/support-desk/src/kb/a.ts b/apps/support-desk/src/kb/a.ts',
   'index 1111111..2222222 100644',
@@ -124,14 +165,16 @@ describe('GitHubDeliveryClient', () => {
       baseCommit: BASE,
     });
     expect(r.branch).toBe(BRANCH);
-    expect(seen).toHaveLength(1);
+    expect(seen).toHaveLength(2);
+    expect(seen[0]?.method).toBe('GET');
+    seen.shift();
     expect(seen[0]?.method).toBe('POST');
     expect(seen[0]?.url).toBe('https://api.github.com/repos/acme/lathe-demo/git/refs');
     expect(seen[0]?.body).toEqual({ ref: `refs/heads/${BRANCH}`, sha: BASE });
   });
 
   it('commits the patch through the Git Data API in order, without force', async () => {
-    const { client, seen } = fakeGitHub();
+    const { client, seen } = fakeGitHub({ refs: { [BRANCH]: BASE } });
     const r = await client.commitPatch({
       branch: BRANCH,
       baseCommit: BASE,
@@ -150,6 +193,7 @@ describe('GitHubDeliveryClient', () => {
         'POST /git/blobs',
         'POST /git/blobs',
         'POST /git/trees',
+        `GET /git/ref/heads/${BRANCH}`,
         'POST /git/commits',
         `PATCH /git/refs/heads/${BRANCH}`,
       ].map((s) => s.split('?')[0] ?? s),
@@ -167,7 +211,8 @@ describe('GitHubDeliveryClient', () => {
     const { client, seen } = fakeGitHub();
     const pr = await client.openDraftPullRequest({ branch: BRANCH, title: 't', body: 'b' });
     expect(pr).toEqual({ number: 7, url: 'https://github.com/acme/lathe-demo/pull/7' });
-    expect(seen[0]?.body).toMatchObject({ draft: true, head: BRANCH, base: 'main' });
+    expect(seen[0]?.method).toBe('GET');
+    expect(seen[1]?.body).toMatchObject({ draft: true, head: BRANCH, base: 'main' });
   });
 
   it('does not treat a non-draft answer as success', async () => {
@@ -211,7 +256,7 @@ describe('GitHubDeliveryClient', () => {
 
   it('never sends a request to a merge, review, delete or workflow endpoint', async () => {
     const { client, seen } = fakeGitHub();
-    await client.createDeliveryBranch({ project: 'kb', runId: RUN, baseCommit: BASE });
+    await client.createDeliveryBranch({ project: 'knowledge base', runId: RUN, baseCommit: BASE });
     await client.commitPatch({ branch: BRANCH, baseCommit: BASE, diff: DIFF, message: 'm' });
     await client.openDraftPullRequest({ branch: BRANCH, title: 't', body: 'b' });
     for (const s of seen) {
@@ -226,6 +271,10 @@ describe('GitHubDeliveryClient', () => {
     for (const path of [
       '.github/workflows/ci.yml',
       'packages/verification-harness/x.ts',
+      '.kiro/agents/x.json',
+      'packages/shared-contracts/src/api.ts',
+      'apps/x/.gitmodules',
+      '.GIT/config',
       'a/../b',
     ]) {
       const diff = `diff --git a/${path} b/${path}\nnew file mode 100644\nindex 0000000..1\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+x\n`;
@@ -233,7 +282,7 @@ describe('GitHubDeliveryClient', () => {
         client.commitPatch({ branch: BRANCH, baseCommit: BASE, diff, message: 'm' }),
       ).rejects.toMatchObject({ code: 'invalid_input' });
     }
-    expect(seen.filter((s) => s.method !== 'GET')).toHaveLength(0);
+    expect(seen).toHaveLength(0);
   });
 
   it('refuses binary patches, renames and evidence files outside .lathe', async () => {
@@ -254,7 +303,7 @@ describe('GitHubDeliveryClient', () => {
   });
 
   it('keeps the token out of errors, for HTTP failures and network failures', async () => {
-    const failing = fakeGitHub({ failAt: 'POST /git/refs', failStatus: 403 });
+    const failing = fakeGitHub({ failAt: 'GET /git/ref/heads', failStatus: 403 });
     const e1 = await failing.client
       .createDeliveryBranch({ project: 'kb', runId: RUN, baseCommit: BASE })
       .catch((e: unknown) => e);
@@ -283,10 +332,84 @@ describe('GitHubDeliveryClient', () => {
     await client.openDraftPullRequest({ branch: BRANCH, title: 't', body: 'b' });
     expect(seen[0]?.headers['authorization']).toBe(`Bearer ${TOKEN}`);
     expect(seen[0]?.url).not.toContain(TOKEN);
-    expect(JSON.stringify(seen[0]?.body)).not.toContain(TOKEN);
+    expect(JSON.stringify(seen.map((s) => s.body))).not.toContain(TOKEN);
   });
 });
 
+describe('GitHubDeliveryClient: encoding and idempotent retries', () => {
+  const evidence = [{ path: `.lathe/evidence/${RUN}/summary.json`, content: '{}' }];
+  const commitArgs = { branch: BRANCH, baseCommit: BASE, diff: DIFF, message: 'm' };
+
+  it('refuses a base file that is not valid UTF-8, with no commit', async () => {
+    const { client, seen } = fakeGitHub({
+      refs: { [BRANCH]: BASE },
+      content: Uint8Array.from([0x6c, 0x69, 0x6e, 0x65, 0x31, 0x20, 0xe9, 0x0a]),
+    });
+    await expect(client.commitPatch(commitArgs)).rejects.toMatchObject({ code: 'non_utf8_file' });
+    expect(seen.filter((s) => s.method !== 'GET')).toHaveLength(0);
+  });
+
+  it('retry after a crash following POST /git/refs succeeds', async () => {
+    const { client, refs } = fakeGitHub();
+    await client.createDeliveryBranch({ project: 'knowledge base', runId: RUN, baseCommit: BASE });
+    expect(refs.get(BRANCH)).toBe(BASE);
+    await expect(
+      client.createDeliveryBranch({ project: 'knowledge base', runId: RUN, baseCommit: BASE }),
+    ).resolves.toEqual({ branch: BRANCH });
+  });
+
+  it('retry after the branch update reuses the commit instead of creating another', async () => {
+    const { client, seen } = fakeGitHub({ refs: { [BRANCH]: BASE } });
+    const first = await client.commitPatch({ ...commitArgs, evidenceFiles: evidence });
+    seen.length = 0;
+    const second = await client.commitPatch({ ...commitArgs, evidenceFiles: evidence });
+    expect(second).toEqual(first);
+    expect(seen.filter((s) => s.method === 'POST' && s.url.endsWith('/git/commits'))).toHaveLength(
+      0,
+    );
+    expect(seen.filter((s) => s.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('a branch with a different tree is a delivery_conflict, never forced', async () => {
+    const other = 'f'.repeat(40);
+    const { client, seen } = fakeGitHub({
+      refs: { [BRANCH]: other },
+      commits: { [other]: { tree: other, parents: [BASE] } },
+    });
+    await expect(client.commitPatch(commitArgs)).rejects.toMatchObject({
+      code: 'delivery_conflict',
+    });
+    expect(seen.filter((s) => s.method === 'PATCH')).toHaveLength(0);
+  });
+
+  it('an existing branch on another base is a delivery_conflict', async () => {
+    const other = 'f'.repeat(40);
+    const { client } = fakeGitHub({
+      refs: { [BRANCH]: other },
+      commits: { [other]: { tree: other, parents: ['9'.repeat(40)] } },
+    });
+    await expect(
+      client.createDeliveryBranch({ project: 'knowledge base', runId: RUN, baseCommit: BASE }),
+    ).rejects.toMatchObject({ code: 'delivery_conflict' });
+  });
+
+  it('reuses an open draft PR for the branch and refuses a non-draft one', async () => {
+    const pull = {
+      number: 3,
+      html_url: 'https://github.com/acme/lathe-demo/pull/3',
+      head: { ref: BRANCH },
+    };
+    const ok = fakeGitHub({ pulls: [{ ...pull, draft: true }] });
+    await expect(
+      ok.client.openDraftPullRequest({ branch: BRANCH, title: 't', body: 'b' }),
+    ).resolves.toEqual({ number: 3, url: pull.html_url });
+    expect(ok.seen.filter((s) => s.method === 'POST')).toHaveLength(0);
+    const bad = fakeGitHub({ pulls: [{ ...pull, draft: false }] });
+    await expect(
+      bad.client.openDraftPullRequest({ branch: BRANCH, title: 't', body: 'b' }),
+    ).rejects.toMatchObject({ code: 'delivery_conflict' });
+  });
+});
 describe('unified diff', () => {
   it('applies modify, add and delete hunks', () => {
     const files = parseUnifiedDiff(DIFF);

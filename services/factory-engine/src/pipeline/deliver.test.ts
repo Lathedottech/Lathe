@@ -43,6 +43,8 @@ async function setup(
   opts: {
     approve?: 'none' | 'bound' | 'stale';
     patch?: Patch;
+    /** The patch that verification passed and the approval is bound to. */
+    verifiedPatch?: Patch;
     overall?: string;
     fault?: { name: string } | null;
     state?: 'AWAITING_APPROVAL' | 'VERIFYING';
@@ -50,6 +52,15 @@ async function setup(
     failTimes?: number;
   } = {},
 ) {
+  const P = opts.verifiedPatch ?? PATCH;
+  const B = opts.verifiedPatch
+    ? bindingHash({
+        commit: BASE,
+        patchSha256: P.sha256,
+        harnessSha256: HARNESS,
+        policySha256: POLICY,
+      })
+    : BINDING;
   const runs = new MemoryRunStore([
     { runId: RUN, state: opts.state ?? 'AWAITING_APPROVAL', repairAttempts: 0 },
   ]);
@@ -62,10 +73,10 @@ async function setup(
   });
   await evidence.append(RUN, 'verify_result', {
     overall: opts.overall ?? 'passed',
-    bindingHash: BINDING,
+    bindingHash: B,
     resultHash: 'e'.repeat(64),
     commit: BASE,
-    patchSha256: PATCH.sha256,
+    patchSha256: P.sha256,
     harnessSha256: HARNESS,
     policySha256: POLICY,
     faultInjection: opts.fault ?? null,
@@ -75,7 +86,7 @@ async function setup(
     approvals.approve(
       deliveryApprovalSubject(RUN),
       'user-human-1',
-      opts.approve === 'stale' ? 'f'.repeat(64) : BINDING,
+      opts.approve === 'stale' ? 'f'.repeat(64) : B,
     );
   const calls: string[] = [];
   const sent: unknown[] = [];
@@ -114,7 +125,7 @@ async function setup(
     capability: issueEngineCapability(),
     baseCommit: BASE,
     specs: { get: () => Promise.resolve(spec) },
-    patches: { get: () => Promise.resolve(opts.patch ?? PATCH) },
+    patches: { get: () => Promise.resolve(opts.patch ?? opts.verifiedPatch ?? PATCH) },
   };
   const state = async () =>
     (await runs.listNonTerminal()).find((r) => r.runId === RUN)?.state ?? 'DELIVERED';
@@ -266,5 +277,31 @@ describe('runDeliverStep', () => {
     const t = await setup();
     await runDeliverStep(t.deps, RUN);
     await expect(runDeliverStep(t.deps, RUN)).rejects.toBeInstanceOf(RunStateError);
+  });
+});
+
+describe('runDeliverStep protected paths', () => {
+  it.each([
+    '.kiro/agents/x.json',
+    'packages/shared-contracts/src/api.ts',
+    'apps/support-desk/.gitmodules',
+    'apps/support-desk/src/other/x.ts',
+  ])('refuses a patch touching %s before any GitHub call', async (path) => {
+    const d = `diff --git a/${path} b/${path}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/${path}\n@@ -0,0 +1 @@\n+x\n`;
+    const patch = { baseCommit: BASE, diff: d, files: [path], sha256: sha256Hex(d) } as Patch;
+    const t = await setup({ verifiedPatch: patch });
+    const r = await runDeliverStep(t.deps, RUN);
+    expect(r).toEqual({ outcome: 'refused', reason: 'path_not_deliverable' });
+    expect(t.calls).toEqual([]);
+    expect(await t.state()).toBe('AWAITING_APPROVAL');
+  });
+
+  it('refuses when the diff header names a path missing from the declared file list', async () => {
+    const bad = '.kiro/agents/x.json';
+    const d = `diff --git a/${bad} b/${bad}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/${bad}\n@@ -0,0 +1 @@\n+x\n`;
+    const patch = { baseCommit: BASE, diff: d, files: [file], sha256: sha256Hex(d) } as Patch;
+    const t = await setup({ verifiedPatch: patch });
+    expect(await runDeliverStep(t.deps, RUN)).toMatchObject({ reason: 'path_not_deliverable' });
+    expect(t.calls).toEqual([]);
   });
 });
