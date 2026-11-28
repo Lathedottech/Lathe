@@ -1,11 +1,7 @@
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { parseOrgId, type OrgId, type TenantTx } from '@lathe/application-foundation';
 import type { KiroAdapter } from '@lathe/shared-contracts';
-import {
-  buildApiServer,
-  type ApiServer,
-  type Executor,
-} from './api/index.js';
+import { buildApiServer, type ApiServer, type Executor } from './api/index.js';
 import { PgEngineApiStore } from './db/stores/pg-api-store.js';
 import {
   PgApprovals,
@@ -76,12 +72,21 @@ export interface EnginePorts {
 export interface EngineOverrides {
   readonly now?: () => Date;
   readonly newRequestId?: () => string;
-  readonly log?: (event: { level: 'info' | 'error'; msg: string; runId?: string; code?: string }) => void;
+  readonly log?: (event: {
+    level: 'info' | 'error';
+    msg: string;
+    runId?: string;
+    code?: string;
+  }) => void;
 }
 
 /** Outcome of one drive of a run. `waiting` means a human decision is needed. */
 export type DriveResult =
-  | { readonly status: 'waiting'; readonly state: RunSnapshot['state']; readonly for: 'plan' | 'delivery' }
+  | {
+      readonly status: 'waiting';
+      readonly state: RunSnapshot['state'];
+      readonly for: 'plan' | 'delivery';
+    }
   | { readonly status: 'terminal'; readonly state: RunSnapshot['state'] }
   | { readonly status: 'stalled'; readonly state: RunSnapshot['state']; readonly reason: string }
   | { readonly status: 'gone' };
@@ -238,7 +243,10 @@ export function createEngine(
         }
         case 'PLANNED': {
           // Check first, so a waiting run does not append a refusal to the evidence on every poll.
-          const check = await g.approvals.check(planApprovalSubject(runId), await g.plans.get(runId));
+          const check = await g.approvals.check(
+            planApprovalSubject(runId),
+            await g.plans.get(runId),
+          );
           if (!check.ok) return { status: 'waiting', state, for: 'plan' };
           const r = await runBuildStep(g.build, runId);
           if (r.outcome === 'refused') return { status: 'waiting', state, for: 'plan' };

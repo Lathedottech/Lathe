@@ -30,7 +30,8 @@ import { createEngine, type Engine, type EnginePorts } from './composition.js';
 
 const execFileAsync = promisify(execFile);
 
-const Digest = (repo: string) => z.string().regex(new RegExp(`^lathe/${repo}@sha256:[a-f0-9]{64}$`));
+const Digest = (repo: string) =>
+  z.string().regex(new RegExp(`^lathe/${repo}@sha256:[a-f0-9]{64}$`));
 
 /** Every variable the Engine reads. Names only are documented in `.env.example`. */
 export const EngineEnv = z.object({
@@ -143,7 +144,8 @@ export function buildPorts(env: EngineEnv): EnginePorts {
     resolveGitDir: () => notImplemented('Trusted git directory'),
   });
   return {
-    adapter: env.LATHE_KIRO_MODE === 'real' ? createRealKiroAdapter(dockerEnv) : createFakeKiroAdapter(),
+    adapter:
+      env.LATHE_KIRO_MODE === 'real' ? createRealKiroAdapter(dockerEnv) : createFakeKiroAdapter(),
     plannerSandboxes: { create: (): Promise<SandboxHandle> => notImplemented('Planner sandbox') },
     buildSandboxes: { create: (): Promise<SandboxHandle> => notImplemented('Build sandbox') },
     verifierSandboxes: {
@@ -161,7 +163,10 @@ export function buildPorts(env: EngineEnv): EnginePorts {
 
 async function headCommit(repoDir: string): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], {
-    env: { PATH: process.env['PATH'] ?? '', ...(process.env['SystemRoot'] ? { SystemRoot: process.env['SystemRoot'] } : {}) },
+    env: {
+      PATH: process.env['PATH'] ?? '',
+      ...(process.env['SystemRoot'] ? { SystemRoot: process.env['SystemRoot'] } : {}),
+    },
   });
   return stdout.trim();
 }

@@ -48,8 +48,4 @@ export {
   type SpawnFn,
 } from './process.js';
 export { AgentConfig, installAgent, loadAgentConfig } from './agents/index.js';
-export {
-  FakeAcpServer,
-  type FakeScript,
-  type FakeStep,
-} from './testing/fake-acp-server.js';
+export { FakeAcpServer, type FakeScript, type FakeStep } from './testing/fake-acp-server.js';
