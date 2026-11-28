@@ -125,8 +125,29 @@ const LINT_DISABLE = /eslint-disable|@ts-ignore|@ts-nocheck|@ts-expect-error/;
 const TEST_FILE = /\.(?:test|spec)\.[cm]?[jt]sx?$|(?:^|\/)__tests__\/.+\.[cm]?[jt]sx?$/;
 /** A test definition call: `it(`, `test.skip(`, `it.each([...])(`. Not `re.test(` or `latest(`. */
 const TEST_DEFINITION = /(?<![\w$.])(?:it|test)(?:\s*\.\s*[A-Za-z]+)*\s*[(`]/;
-const countDefinitions = (lines: readonly DiffLine[]): number =>
-  lines.filter((l) => TEST_DEFINITION.test(l.text)).length;
+const TEST_DEFINITION_ALL = new RegExp(TEST_DEFINITION.source, 'g');
+/**
+ * A test definition with a literal title: `it('x'`, `test.skip("x"`, `it.each([..])('x'`.
+ * The title may be on the next line. A template literal counts only without `${`.
+ */
+const TEST_TITLE =
+  /(?<![\w$.])(?:it|test)(?:\s*\.\s*[A-Za-z]+)*(?:\s*\(\s*\[[^\]]*\]\s*\))?\s*\(\s*(?:'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|`((?:\\.|[^`\\$])*)`)/g;
+
+const stripComments = (text: string): string =>
+  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+/** Literal test titles in `text`, and how many definitions had no literal title (dynamic). */
+export function extractTestNames(text: string): { names: Set<string>; dynamic: number } {
+  const clean = stripComments(text);
+  const names = new Set<string>();
+  let titled = 0;
+  for (const m of clean.matchAll(TEST_TITLE)) {
+    names.add(m[1] ?? m[2] ?? m[3] ?? '');
+    titled++;
+  }
+  const dynamic = Math.max(0, [...clean.matchAll(TEST_DEFINITION_ALL)].length - titled);
+  return { names, dynamic };
+}
 
 const TSCONFIG_FILE = /^[tj]sconfig(?:[.-][\w.-]+)?\.json$/;
 const TSCONFIG_STRICT_FLAGS =
@@ -281,10 +302,24 @@ export function checkStaticIntegrity(diff: string): Finding[] {
   return out;
 }
 
-/** Focused or skipped tests, and edits that narrow the test configuration or the test script. */
-export function checkTestIntegrity(diff: string): Finding[] {
+/**
+ * Focused or skipped tests, removed tests, and edits that narrow the test configuration or the
+ * test script. `patchedTests` are the test sources of the patched tree: every test title that
+ * the diff removes must still be defined in one of them (a move or rename of the file keeps
+ * the title). A removed definition without a literal title fails closed. There is no override.
+ * Known limit: deleting an `expect` inside a test is not caught.
+ */
+export function checkTestIntegrity(
+  diff: string,
+  patchedTests: readonly { path: string; text: string }[] = [],
+): Finding[] {
   const { files, problems } = scanDiff(diff);
   const out = unparseable(problems);
+  let remaining: Set<string> | null = null;
+  const treeNames = (): Set<string> => {
+    remaining ??= new Set(patchedTests.flatMap((t) => [...extractTestNames(t.text).names]));
+    return remaining;
+  };
   for (const f of files) {
     if (CODE_FILE.test(f.path)) {
       for (const hit of findIndirectTestApi(f.added.map((a) => a.text).join('\n')))
@@ -298,18 +333,25 @@ export function checkTestIntegrity(diff: string): Finding[] {
         );
     }
     if (TEST_FILE.test(f.oldPath) || TEST_FILE.test(f.path)) {
-      const removed = countDefinitions(f.removed);
-      const added = countDefinitions(f.added);
-      if (f.status === 'deleted' || removed > added)
+      const where = f.status === 'deleted' ? f.oldPath : f.path;
+      const gone = extractTestNames(f.removed.map((l) => l.text).join('\n'));
+      if (gone.dynamic > 0)
         out.push(
           finding(
             INTEGRITY_RULES.removedTest,
-            f.status === 'deleted'
-              ? 'patch deletes a test file'
-              : `patch removes test definitions (${removed} removed, ${added} added)`,
-            f.status === 'deleted' ? f.oldPath : f.path,
+            `patch removes ${gone.dynamic} test definition(s) without a literal title; cannot check they still exist`,
+            where,
           ),
         );
+      for (const name of gone.names)
+        if (!treeNames().has(name))
+          out.push(
+            finding(
+              INTEGRITY_RULES.removedTest,
+              `patch removes test ${JSON.stringify(name.slice(0, 120))}, which is not defined anywhere in the patched tree`,
+              where,
+            ),
+          );
     }
     if (CODE_FILE.test(f.path))
       for (const a of f.added) {

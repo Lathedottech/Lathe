@@ -9,6 +9,6 @@
   "tests": {
     "args": ["exec", "vitest", "run", "--reporter=json", "--outputFile={report}"],
     "defaultMinTests": 1,
-    "minTests": {}
+    "minTests": { "support-desk": 59, "team-operations": 49 }
   }
 }

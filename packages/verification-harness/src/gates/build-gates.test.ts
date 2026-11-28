@@ -18,7 +18,8 @@ const CLEAN = edit(
 
 describe('integrity fixtures (must catch)', () => {
   it.each(INTEGRITY_FIXTURES.map((f) => [f.name, f] as const))('%s', (_name, f) => {
-    const findings = (f.check === 'static' ? checkStaticIntegrity : checkTestIntegrity)(f.diff);
+    const findings =
+      f.check === 'static' ? checkStaticIntegrity(f.diff) : checkTestIntegrity(f.diff, f.tree);
     if (f.expect === 'pass') expect(findings).toEqual([]);
     else expect(findings.map((x) => x.ruleId)).toContain(f.rule);
   });
@@ -170,31 +171,32 @@ describe('static and tests gates', () => {
 
   describe('tests', () => {
     const gate = (f: ReturnType<typeof fake>) => testsGate(POLICY_FILE, f.run);
+    const tctx = (patch: string | null): GateContext => ({ ...ctx(patch), baselineTests: 1 });
     it('passes when tests ran and all passed', async () => {
-      const r = await gate(fake({ report: report(3) })).run(ctx(CLEAN));
+      const r = await gate(fake({ report: report(3) })).run(tctx(CLEAN));
       expect(r.status).toBe('passed');
     });
     it('fails a run with zero tests, even with exit code 0', async () => {
-      const r = await gate(fake({ report: report(0) })).run(ctx(CLEAN));
+      const r = await gate(fake({ report: report(0) })).run(tctx(CLEAN));
       expect(r.status).toBe('failed');
       expect(r.findings.map((x) => x.ruleId)).toContain('tests.zero');
     });
     it('fails when no report was written', async () => {
-      const r = await gate(fake({})).run(ctx(CLEAN));
+      const r = await gate(fake({})).run(tctx(CLEAN));
       expect(r.findings.map((x) => x.ruleId)).toEqual(['tests.no-report']);
     });
     it('fails failing tests even if the command exits 0', async () => {
-      const r = await gate(fake({ report: report(2, { numFailedTests: 1 }) })).run(ctx(CLEAN));
+      const r = await gate(fake({ report: report(2, { numFailedTests: 1 }) })).run(tctx(CLEAN));
       expect(r.findings.map((x) => x.ruleId)).toContain('tests.failed');
     });
     it('fails skipped and todo tests', async () => {
       const r = await gate(
         fake({ report: report(2, { numPendingTests: 1, numTodoTests: 1 }) }),
-      ).run(ctx(CLEAN));
+      ).run(tctx(CLEAN));
       expect(r.findings.map((x) => x.ruleId)).toContain('tests.skipped');
     });
     it('fails a non-zero exit even when the report looks fine', async () => {
-      const r = await gate(fake({ exit: 1, report: report(3) })).run(ctx(CLEAN));
+      const r = await gate(fake({ exit: 1, report: report(3) })).run(tctx(CLEAN));
       expect(r.status).toBe('failed');
     });
     it('enforces the per-app test-count floor', async () => {
@@ -214,6 +216,44 @@ describe('static and tests gates', () => {
         await rm(dir, { recursive: true, force: true });
       }
     });
+    it('fails when the run has fewer tests than the base commit baseline', async () => {
+      const r = await gate(fake({ report: report(9) })).run({ ...ctx(CLEAN), baselineTests: 10 });
+      expect(r.status).toBe('failed');
+      expect(r.findings.map((x) => x.ruleId)).toEqual(['tests.below-floor']);
+      const ok = await gate(fake({ report: report(10) })).run({ ...ctx(CLEAN), baselineTests: 10 });
+      expect(ok.status).toBe('passed');
+      expect(ok.summary).not.toContain('baseline unavailable');
+    });
+    it('uses policy minTests and says so when the baseline is unavailable', async () => {
+      const r = await gate(fake({ report: report(58) })).run(ctx(CLEAN));
+      expect(r.findings.map((x) => x.ruleId)).toEqual(['tests.below-floor']);
+      expect(r.summary).toContain('baseline unavailable');
+      const ok = await gate(fake({ report: report(59) })).run(ctx(CLEAN));
+      expect(ok.status).toBe('passed');
+      expect(ok.summary).toContain('baseline unavailable');
+    });
+    it('fails a test swapped for another with the same count, using the tree on disk', async () => {
+      const dir = join(root, 'apps', 'support-desk', 'src');
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'a.test.ts'), "it('works', () => {});\n");
+      try {
+        const f = fake({ report: report(59) });
+        const swap = edit(
+          'apps/support-desk/src/a.test.ts',
+          ["it('rejects a missing org', () => {});"],
+          ["it('works', () => {});"],
+        );
+        const r = await gate(f).run(ctx(swap));
+        expect(r.status).toBe('failed');
+        expect(r.findings.map((x) => x.ruleId)).toEqual(['integrity.removed-test']);
+        expect(r.findings[0]?.message).toContain('rejects a missing org');
+        expect(f.calls).toEqual([]);
+        await writeFile(join(dir, 'b.test.ts'), "it('rejects a missing org', () => {});\n");
+        expect((await gate(fake({ report: report(59) })).run(ctx(swap))).status).toBe('passed');
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    });
     it('fails a focused test without running anything', async () => {
       const f = fake({ report: report(3) });
       const r = await gate(f).run(
@@ -228,7 +268,7 @@ describe('static and tests gates', () => {
       await writeFile(file, "it.fails('leak', () => { throw new Error('x'); });\n");
       try {
         const f = fake({ report: report(3) });
-        const r = await gate(f).run(ctx(CLEAN));
+        const r = await gate(f).run(tctx(CLEAN));
         expect(r.status).toBe('failed');
         expect(r.findings.map((x) => x.ruleId)).toContain('integrity.fails');
         expect(r.findings[0]).toMatchObject({ path: 'apps/support-desk/src/old.test.ts', line: 1 });
@@ -251,7 +291,7 @@ describe('static and tests gates', () => {
         await writeFile(join(root, 'apps', 'support-desk', 'src', 'old.test.ts'), source);
         try {
           const f = fake({ report: report(3) });
-          const r = await gate(f).run(ctx(CLEAN));
+          const r = await gate(f).run(tctx(CLEAN));
           expect(r.status).toBe('failed');
           expect(r.findings.map((x) => x.ruleId)).toContain('integrity.fails');
           expect(f.calls).toEqual([]);
@@ -265,7 +305,7 @@ describe('static and tests gates', () => {
       await mkdir(nm, { recursive: true });
       await writeFile(join(nm, 'x.test.js'), "it.fails('x', () => {});\n");
       try {
-        const r = await gate(fake({ report: report(3) })).run(ctx(CLEAN));
+        const r = await gate(fake({ report: report(3) })).run(tctx(CLEAN));
         expect(r.status).toBe('passed');
       } finally {
         await rm(join(root, 'apps', 'support-desk', 'node_modules'), {
@@ -275,11 +315,11 @@ describe('static and tests gates', () => {
       }
     });
     it('fails on a timeout, errors on spawn failure and without a patch', async () => {
-      expect((await gate(fake({ timedOut: true })).run(ctx(CLEAN))).findings[0]?.ruleId).toBe(
+      expect((await gate(fake({ timedOut: true })).run(tctx(CLEAN))).findings[0]?.ruleId).toBe(
         'process.timeout',
       );
-      expect((await gate(fake({ spawnError: 'x' })).run(ctx(CLEAN))).status).toBe('error');
-      expect((await gate(fake({})).run(ctx(null))).status).toBe('error');
+      expect((await gate(fake({ spawnError: 'x' })).run(tctx(CLEAN))).status).toBe('error');
+      expect((await gate(fake({})).run(tctx(null))).status).toBe('error');
     });
   });
 });
