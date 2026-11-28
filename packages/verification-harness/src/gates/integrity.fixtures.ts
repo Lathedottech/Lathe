@@ -10,6 +10,8 @@ export interface IntegrityFixture {
   readonly expect: 'pass' | 'fail';
   readonly rule?: string;
   readonly diff: string;
+  /** Test sources of the patched tree, for the removed-test name check. Default: none. */
+  readonly tree?: readonly { path: string; text: string }[];
 }
 
 /** A one-hunk modification: one context line, then `removed` and `added` lines. Hunk counts are computed. */
@@ -175,6 +177,7 @@ export const INTEGRITY_FIXTURES: readonly IntegrityFixture[] = [
     check: 'tests',
     expect: 'pass',
     diff: edit(TEST, ["it.skip('old', () => {});"], ["it('old', () => {});"]),
+    tree: [{ path: TEST, text: "it('old', () => {});\n" }],
   },
   {
     name: 'tests-allow-unrelated-config-line',
@@ -423,10 +426,70 @@ index 1111111..0000000
 `,
   },
   {
-    name: 'tests-allow-test-edited-in-place',
+    name: 'tests-reject-removed-test-swapped-for-another',
+    check: 'tests',
+    expect: 'fail',
+    rule: 'integrity.removed-test',
+    diff: edit(TEST, ["it('rejects a missing org', () => {});"], ["it('works', () => {});"]),
+    tree: [{ path: TEST, text: "it('works', () => {});\n" }],
+  },
+  {
+    name: 'tests-reject-removed-test-title-renamed',
+    check: 'tests',
+    expect: 'fail',
+    rule: 'integrity.removed-test',
+    diff: edit(TEST, ["it('a', () => {});"], ["it('a renamed', () => {});"]),
+    tree: [{ path: TEST, text: "it('a renamed', () => {});\n" }],
+  },
+  {
+    name: 'tests-reject-removed-test-name-only-in-comment',
+    check: 'tests',
+    expect: 'fail',
+    rule: 'integrity.removed-test',
+    diff: edit(TEST, ["it('a', () => {});"], ["// it('a', () => {});"]),
+    tree: [{ path: TEST, text: "// it('a', () => {});\n" }],
+  },
+  {
+    name: 'tests-reject-removed-test-dynamic-title',
+    check: 'tests',
+    expect: 'fail',
+    rule: 'integrity.removed-test',
+    diff: edit(TEST, ['it(`case ${n}`, () => {});'], []),
+    tree: [{ path: TEST, text: 'it(`case ${n}`, () => {});\n' }],
+  },
+  {
+    name: 'tests-reject-removed-test-variable-title',
+    check: 'tests',
+    expect: 'fail',
+    rule: 'integrity.removed-test',
+    diff: edit(TEST, ['it(title, () => {});'], []),
+    tree: [{ path: TEST, text: 'it(title, () => {});\n' }],
+  },
+  {
+    name: 'tests-allow-removed-test-moved-to-another-file',
     check: 'tests',
     expect: 'pass',
-    diff: edit(TEST, ["it('a', () => {});"], ["it('a renamed', () => {});"]),
+    diff: edit(TEST, ["it('rejects a missing org', () => {});"], []),
+    tree: [
+      {
+        path: 'apps/support-desk/src/kb/moved.test.ts',
+        text: "it('rejects a missing org', () => {});\n",
+      },
+    ],
+  },
+  {
+    name: 'tests-allow-removed-test-kept-in-same-file',
+    check: 'tests',
+    expect: 'pass',
+    diff: edit(TEST, ["it('a', () => {});"], ["it('a', async () => {});"]),
+    tree: [{ path: TEST, text: "it('a', async () => {});\n" }],
+  },
+  {
+    name: 'tests-allow-removed-multiline-test-title-kept',
+    check: 'tests',
+    expect: 'pass',
+    diff: edit(TEST, ['it(', "  'a b',", '  () => {});'], ["it('a b', () => {});"]),
+    tree: [{ path: TEST, text: "it('a b', () => {});\n" }],
   },
   {
     name: 'tests-allow-removed-regex-test-call',

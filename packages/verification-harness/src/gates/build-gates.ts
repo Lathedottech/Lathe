@@ -191,7 +191,8 @@ export function testsGate(policyFile: string, run: CommandRunner = runCommand): 
           [],
         );
       }
-      const integrity = checkTestIntegrity(ctx.patch ?? '');
+      const tree = await readTestSources(ctx.worktree, ctx.worktree).catch(() => []);
+      const integrity = checkTestIntegrity(ctx.patch ?? '', tree);
       if (integrity.length > 0)
         return result(
           'failed',
@@ -235,6 +236,7 @@ export function testsGate(policyFile: string, run: CommandRunner = runCommand): 
           counts = null;
         }
         const findings: Finding[] = [];
+        let baselineNote = '';
         if (counts === null)
           findings.push(
             failure(
@@ -243,13 +245,18 @@ export function testsGate(policyFile: string, run: CommandRunner = runCommand): 
             ),
           );
         else {
-          const ran = counts.numPassedTests + counts.numFailedTests;
-          const floor = policy.tests.minTests[ctx.app] ?? policy.tests.defaultMinTests;
+          const ran = counts.numTotalTests;
+          const baseline = ctx.baselineTests ?? null;
+          const floor = baseline ?? policy.tests.minTests[ctx.app] ?? policy.tests.defaultMinTests;
+          if (baseline === null) baselineNote = '; baseline unavailable, used policy minTests';
           if (ran === 0)
             findings.push(failure(BUILD_RULES.zero, 'the test run executed zero tests'));
           else if (ran < floor)
             findings.push(
-              failure(BUILD_RULES.belowFloor, `${ran} tests ran, below the floor of ${floor}`),
+              failure(
+                BUILD_RULES.belowFloor,
+                `${ran} tests in the run, below the ${baseline === null ? 'policy minTests floor (baseline unavailable)' : 'base commit count'} of ${floor}`,
+              ),
             );
           if (counts.numFailedTests > 0)
             findings.push(
@@ -270,8 +277,12 @@ export function testsGate(policyFile: string, run: CommandRunner = runCommand): 
             ),
           );
         return findings.length > 0
-          ? result('failed', `${findings.length} finding(s) in the test run`, findings)
-          : result('passed', `${counts?.numPassedTests ?? 0} tests passed`, []);
+          ? result(
+              'failed',
+              `${findings.length} finding(s) in the test run${baselineNote}`,
+              findings,
+            )
+          : result('passed', `${counts?.numPassedTests ?? 0} tests passed${baselineNote}`, []);
       } finally {
         await rm(reportDir, { recursive: true, force: true });
       }
