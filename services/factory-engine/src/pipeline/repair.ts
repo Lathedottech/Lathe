@@ -27,6 +27,7 @@ import {
   type BuildSandboxProvider,
   type PatchStore,
 } from './build.js';
+import { checkCumulativeContent } from './patch-content.js';
 import type { SpecSource } from './plan.js';
 import { runVerifyStep, type PatchSource, type VerifyStepDeps } from './verify.js';
 
@@ -196,7 +197,8 @@ async function runAgent(
       mcpServers: [],
       permissionPolicy: {
         allowWritesUnder: [CONTAINER_APP_PATH],
-        allowCommands: deps.sandboxConfig.allowCommands,
+        // Repair never runs commands, whatever the shared sandbox config says.
+        allowCommands: false,
       },
     };
     const live = await deps.adapter.start(request, sandbox);
@@ -357,6 +359,23 @@ export async function runRepairStep(
     });
     return fail('repair_patch_invalid');
   }
+  // Build hunks must survive unless the failing-gate evidence names their file.
+  const failureText = JSON.stringify(gates);
+  const named = stored.data.files.filter((f) => failureText.includes(f));
+  const content = checkCumulativeContent(stored.data.diff, patch.diff, []);
+  const dropped = content?.filter((v) => !named.includes(v.path)) ?? null;
+  if (dropped === null || dropped.length > 0) {
+    await deps.evidence.append(runId, 'repair_result', {
+      attempt,
+      outcome: 'repair_patch_invalid',
+      detail: 'repair patch drops or changes earlier build changes',
+      violations: (dropped ?? []).slice(0, 50).map((v) => ({
+        path: redactString(v.path).slice(0, 300),
+        rule: v.rule,
+      })),
+    });
+    return fail('repair_patch_invalid');
+  }
   await deps.patches.save(runId, patch);
   await deps.evidence.append(runId, 'repair_result', {
     attempt,
@@ -393,7 +412,10 @@ export async function runRepairLoop(
     if (!run) return 'failed';
     if (run.state === 'AWAITING_APPROVAL') return 'passed';
     if (run.state === 'VERIFYING') {
-      const v = await runVerifyStep(deps.verify, runId);
+      const v = await runVerifyStep(
+        { ...deps.verify, finalFailureReason: 'repair_exhausted' },
+        runId,
+      );
       if (v.outcome === 'refused') return 'stalled';
       if (v.outcome === 'failed' && v.next === 'FAILED')
         await deps.verify.evidence.append(runId, 'repair_exhausted', {

@@ -81,6 +81,8 @@ export interface VerifyStepDeps {
   readonly timeoutMs: number;
   /** Demo and fault setting of runs (P5-05). Absent means no run is a demo run. */
   readonly faults?: RunFaultSource;
+  /** Run reason when the last allowed attempt fails. Default: verification_failed. */
+  readonly finalFailureReason?: string;
 }
 
 export type VerifyErrorReason = 'verification_error';
@@ -357,7 +359,10 @@ export async function runVerifyStep(
   const next = current.repairAttempts < MAX_REPAIR_ATTEMPTS ? 'REPAIRING' : 'FAILED';
   await transitionRun(deps.runs, runId, next, {
     capability: deps.capability,
-    reason: 'verification_failed',
+    reason:
+      next === 'FAILED'
+        ? (deps.finalFailureReason ?? 'verification_failed')
+        : 'verification_failed',
   });
   return {
     outcome: 'failed',

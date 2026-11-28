@@ -38,11 +38,15 @@ const spec: SpecDocument = {
   acceptanceChecks: [{ id: 'A1', requirement: 'R1', text: 'create returns the article' }],
 };
 
-function patchOf(file: string, n: number): Patch {
-  const diff = `diff --git a/${file} b/${file}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1 @@\n+export const x = ${String(n)};\n`;
-  return { baseCommit: BASE, diff, files: [file], sha256: sha256Hex(diff) } as Patch;
+function patchOf(file: string, n: number, keep = false): Patch {
+  const one = (f: string, v: number) =>
+    `diff --git a/${f} b/${f}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/${f}\n@@ -0,0 +1 @@\n+export const x = ${String(v)};\n`;
+  const files = keep ? [file, KEEP_FILE] : [file];
+  const diff = files.map((f) => one(f, f === KEEP_FILE ? 7 : n)).join('');
+  return { baseCommit: BASE, diff, files, sha256: sha256Hex(diff) } as Patch;
 }
 const OK_FILE = 'apps/support-desk/src/kb/create.ts';
+const KEEP_FILE = 'apps/support-desk/src/kb/keep.ts';
 const HARNESS_FILE = 'packages/verification-harness/src/gates.ts';
 
 function gate(g: GateResult['gate'], i: number, failMessage: string | null): GateResult {
@@ -61,7 +65,9 @@ function gate(g: GateResult['gate'], i: number, failMessage: string | null): Gat
       status: 'failed',
       durationMs: 9,
       summary: 'cross-tenant read',
-      findings: [{ ruleId: 'tenant/read', message: failMessage, severity: 'critical' }],
+      findings: [
+        { ruleId: 'tenant/read', message: `${failMessage} in ${OK_FILE}`, severity: 'critical' },
+      ],
       artifacts: [],
     };
   return { gate: g, status: 'not_run', durationMs: 0, summary: '', findings: [], artifacts: [] };
@@ -83,7 +89,7 @@ function report(failMessage: string | null): VerificationReport {
 }
 
 /** verifyScript(n): null = pass, string = failure message of the n-th verification. */
-type RepairMode = 'ok' | 'harness' | 'throw';
+type RepairMode = 'ok' | 'harness' | 'throw' | 'drop';
 function setup(opts: {
   verifyScript: (n: number) => string | null;
   repairMode?: (n: number) => RepairMode;
@@ -95,7 +101,7 @@ function setup(opts: {
   const destroyed: string[] = [];
   const verifiers: string[] = [];
   const saved: Patch[] = [];
-  let current: Patch = patchOf(OK_FILE, 0);
+  let current: Patch = patchOf(OK_FILE, 0, true);
   let verifies = 0;
   let starts = 0;
 
@@ -148,7 +154,9 @@ function setup(opts: {
               const mode = opts.repairMode?.(index) ?? 'ok';
               if (mode === 'throw') return Promise.reject(new Error('collect failed'));
               return Promise.resolve(
-                mode === 'harness' ? patchOf(HARNESS_FILE, index + 1) : patchOf(OK_FILE, index + 1),
+                mode === 'harness'
+                  ? patchOf(HARNESS_FILE, index + 1)
+                  : patchOf(OK_FILE, index + 1, mode !== 'drop'),
               );
             },
             destroy: () => {
@@ -224,7 +232,7 @@ describe('runRepairLoop', () => {
     expect(t.created).toHaveLength(1);
     expect(t.verifiers).toHaveLength(2);
     expect(t.saved).toHaveLength(1);
-    expect(t.created[0]?.prior?.sha256).toBe(patchOf(OK_FILE, 0).sha256);
+    expect(t.created[0]?.prior?.sha256).toBe(patchOf(OK_FILE, 0, true).sha256);
     expect(t.prompts[0]?.agentProfile).toBe('repair');
     expect(t.prompts[0]?.mcpServers).toEqual([]);
   });
@@ -313,6 +321,38 @@ describe('runRepairLoop', () => {
   it('runRepairStep refuses a run that is not REPAIRING', async () => {
     const t = setup({ verifyScript: () => null });
     await expect(runRepairStep(t.deps.repair, RUN)).rejects.toBeInstanceOf(RunStateError);
+  });
+
+  it('a repair patch dropping a build file the failure does not name is repair_patch_invalid', async () => {
+    const t = setup({ verifyScript: () => 'org B read org A row', repairMode: () => 'drop' });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('failed');
+    expect(t.saved).toHaveLength(0);
+    const e = (await t.evidence.list(RUN)).find((x) => x.kind === 'repair_result');
+    const p = e?.payload as { outcome: string; violations: { path: string; rule: string }[] };
+    expect(p.outcome).toBe('repair_patch_invalid');
+    expect(p.violations).toEqual([{ path: KEEP_FILE, rule: 'dropped_file' }]);
+    expect(t.runs.events.at(-1)?.payload.reason).toBe('repair_patch_invalid');
+  });
+
+  it('exhausted attempts end FAILED with reason repair_exhausted', async () => {
+    const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo'];
+    const t = setup({ verifyScript: (n) => `failure kind ${words[n] ?? 'zulu'}` });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('failed');
+    expect(t.runs.events.at(-1)?.payload.reason).toBe('repair_exhausted');
+  });
+
+  it('repair sessions never allow commands, even if the shared config says so', async () => {
+    expect(setup({ verifyScript: () => null }).deps.repair.sandboxConfig.allowCommands).toBe(false);
+    const t = setup({ verifyScript: (n) => (n === 0 ? 'org B read org A row' : null) });
+    const deps = {
+      ...t.deps,
+      repair: {
+        ...t.deps.repair,
+        sandboxConfig: { ...t.deps.repair.sandboxConfig, allowCommands: true },
+      },
+    };
+    await runRepairLoop(deps, RUN);
+    expect(t.prompts[0]?.permissionPolicy?.allowCommands).toBe(false);
   });
 
   it('fingerprint ignores numbers and ids but not gate ids or wording', () => {
