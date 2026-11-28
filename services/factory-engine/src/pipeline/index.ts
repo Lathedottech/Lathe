@@ -63,3 +63,13 @@ export {
   type PlannerSandboxProvider,
   type SpecSource,
 } from './plan.js';
+export {
+  PROTECTED_NAMES,
+  PROTECTED_PATHS,
+  DeliverablePathError,
+  assertDeliverablePath,
+  deliverablePathViolation,
+  isProtectedPath,
+  type DeliverableRule,
+} from './protected-paths.js';
+export { checkCumulativeContent, type ContentViolation } from './patch-content.js';

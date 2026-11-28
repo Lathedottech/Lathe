@@ -10,11 +10,13 @@ import {
 } from '@lathe/shared-contracts';
 import type { ApprovalCheck } from '../approvals/index.js';
 import { executionOrder, type PlanDraft } from '../domain/plan.js';
-import { isWithinPath, type SpecDocument } from '../domain/spec.js';
+import type { SpecDocument } from '../domain/spec.js';
 import { redactString, sha256Hex, type EvidenceLog } from '../evidence/index.js';
 import type { EngineCapability } from '../orchestrator/capability.js';
 import { RunStateError, transitionRun, type RunStore } from '../orchestrator/index.js';
 import { FaultInjectionError } from './fault.js';
+import { checkCumulativeContent } from './patch-content.js';
+import { deliverablePathViolation, type DeliverableRule } from './protected-paths.js';
 import { planApprovalSubject, type SpecSource } from './plan.js';
 
 /** Reads the stored plan of a run. Counterpart of `PlanStore.save`. */
@@ -152,7 +154,7 @@ export function buildBuilderPrompt(spec: SpecDocument, task: PlanDraft['tasks'][
 
 // ---------------------------------------------------------------- patch paths
 
-export type PathRule = 'protected' | 'outside_target' | 'invalid_path' | 'unsafe_mode';
+export type PathRule = DeliverableRule | 'unsafe_mode';
 export interface PathViolation {
   readonly path: string;
   readonly rule: PathRule;
@@ -161,13 +163,6 @@ export type PatchCheck =
   | { readonly ok: true; readonly paths: readonly string[] }
   | { readonly ok: false; readonly violations: readonly PathViolation[] };
 
-const PROTECTED_PREFIXES = [
-  'packages/verification-harness',
-  '.github',
-  '.kiro',
-  'packages/shared-contracts',
-] as const;
-const PROTECTED_NAMES = new Set(['.git', '.gitattributes', '.gitmodules']);
 const UNSAFE_MODES = new Set(['120000', '160000']);
 
 function unquote(token: string): string | null {
@@ -324,23 +319,6 @@ function parseDiffPaths(diff: string): ParseResult {
   return { ok: true, paths, modes };
 }
 
-function normalizedViolation(path: string): boolean {
-  return (
-    path.length === 0 ||
-    path.startsWith('/') ||
-    /[\\\0:]/.test(path) ||
-    path.split('/').some((s) => s === '' || s === '.' || s === '..')
-  );
-}
-
-function isProtected(path: string): boolean {
-  const lower = path.toLowerCase();
-  if (PROTECTED_PREFIXES.some((p) => isWithinPath(lower, p))) return true;
-  return lower
-    .split('/')
-    .some((s) => PROTECTED_NAMES.has(s.replace(/[. ]+$/, '')) || /^git~\d+$/.test(s));
-}
-
 /**
  * Engine-side path check on an agent patch, independent of the sandbox. Every
  * path (diff headers on both sides of renames, plus the declared file list)
@@ -361,10 +339,8 @@ export function checkPatchPaths(
       if (UNSAFE_MODES.has(m)) violations.push({ path: `(mode ${m})`, rule: 'unsafe_mode' });
   }
   for (const path of all) {
-    if (normalizedViolation(path)) violations.push({ path, rule: 'invalid_path' });
-    else if (isProtected(path)) violations.push({ path, rule: 'protected' });
-    else if (!spec.targetPaths.some((t) => isWithinPath(path, t)))
-      violations.push({ path, rule: 'outside_target' });
+    const rule = deliverablePathViolation(path, spec.targetPaths);
+    if (rule !== null) violations.push({ path, rule });
   }
   return violations.length === 0 ? { ok: true, paths: [...all].sort() } : { ok: false, violations };
 }
@@ -497,6 +473,7 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
   };
 
   let cumulative: Patch | undefined;
+  let agentCumulative: Patch | undefined;
   for (const key of order) {
     const task = plan.tasks.find((t) => t.key === key);
     if (!task) throw new RunStateError('invalid_run_state', 'Stored plan is inconsistent');
@@ -509,7 +486,30 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       });
       return fail(result.reason, key);
     }
-    let patch = result.patch;
+    const agentPatch = result.patch;
+    // Content check on the agent's own cumulative patch, before any injected fault.
+    const contentViolations = agentCumulative
+      ? checkCumulativeContent(agentCumulative.diff, agentPatch.diff, task.paths)
+      : [];
+    const agentKept = new Set(agentPatch.files);
+    const regressed =
+      sha256Hex(agentPatch.diff) !== agentPatch.sha256 ||
+      agentPatch.baseCommit !== deps.baseCommit ||
+      (agentCumulative?.files ?? []).some((f) => !agentKept.has(f)) ||
+      contentViolations === null ||
+      contentViolations.length > 0;
+    if (regressed) {
+      await deps.evidence.append(runId, 'build_task', {
+        taskKey: key,
+        outcome: 'build_patch_invalid',
+        detail: 'hash, base commit or cumulative patch content mismatch',
+        violations: (contentViolations ?? [])
+          .slice(0, MAX_VIOLATIONS_IN_EVIDENCE)
+          .map((v) => ({ path: redactString(v.path).slice(0, 300), rule: v.rule })),
+      });
+      return fail('build_patch_invalid', key);
+    }
+    let patch = agentPatch;
     if (deps.faultInjector) {
       try {
         patch = await deps.faultInjector.afterTask({
@@ -539,16 +539,11 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       return fail('protected_path', key);
     }
     const sha256 = sha256Hex(patch.diff);
-    const keptFiles = new Set(patch.files);
-    const regressed =
-      sha256 !== patch.sha256 ||
-      patch.baseCommit !== deps.baseCommit ||
-      (cumulative?.files ?? []).some((f) => !keptFiles.has(f));
-    if (regressed) {
+    if (sha256 !== patch.sha256 || patch.baseCommit !== deps.baseCommit) {
       await deps.evidence.append(runId, 'build_task', {
         taskKey: key,
         outcome: 'build_patch_invalid',
-        detail: 'hash, base commit or cumulative file set mismatch',
+        detail: 'hash or base commit mismatch after fault stage',
       });
       return fail('build_patch_invalid', key);
     }
@@ -559,6 +554,7 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       files: patch.files.slice(0, 200),
     });
     cumulative = patch;
+    agentCumulative = agentPatch;
   }
   if (!cumulative) throw new RunStateError('invalid_run_state', 'Stored plan has no tasks');
   await deps.patches.save(runId, cumulative);
