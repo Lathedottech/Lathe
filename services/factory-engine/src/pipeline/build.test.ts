@@ -21,6 +21,8 @@ import {
   buildBuilderPrompt,
   checkPatchPaths,
   planApprovalSubject,
+  PROTECTED_PATHS,
+  assertDeliverablePath,
   runBuildStep,
   type BuildStepDeps,
 } from './index.js';
@@ -465,5 +467,48 @@ describe('property: VERIFYING only for clean, in-app paths', () => {
       }),
       { numRuns: 100 },
     );
+  });
+});
+
+function lineDiff(file: string, lines: readonly string[]): string {
+  return `diff --git a/${file} b/${file}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${lines.length} @@\n${lines.map((l) => `+${l}\n`).join('')}`;
+}
+
+describe('cumulative patch content', () => {
+  const S = 'apps/support-desk/src/kb/shared.ts';
+  const mk = (d: string, files: string[]) => patchOf(d, files);
+  it('second patch drops the first task edit to a shared file -> build_patch_invalid', async () => {
+    const p1 = mk(lineDiff(S, ['export const a = 1;']), [S]);
+    const p2 = mk(lineDiff(S, ['export const b = 2;']) + lineDiff(F2, ['x']), [S, F2]);
+    const t = setup((i) => (i === 0 ? p1 : p2));
+    const r = await runBuildStep(t.deps, RUN);
+    expect(r).toEqual({ outcome: 'failed', reason: 'build_patch_invalid', taskKey: 'T2' });
+    expect(t.saved).toEqual([]);
+  });
+  it('listed file keeping the earlier lines plus new ones is accepted', async () => {
+    const p1 = mk(lineDiff(F2, ['export const a = 1;']), [F2]);
+    const p2 = mk(lineDiff(F2, ['export const a = 1;', 'export const b = 2;']), [F2]);
+    const t = setup((i) => (i === 0 ? p1 : p2));
+    expect((await runBuildStep(t.deps, RUN)).outcome).toBe('built');
+  });
+  it('unlisted file must stay byte-identical', async () => {
+    const p1 = mk(lineDiff(S, ['export const a = 1;']), [S]);
+    const p2 = mk(lineDiff(S, ['export const a = 1;', 'more']) + lineDiff(F2, ['x']), [S, F2]);
+    const t = setup((i) => (i === 0 ? p1 : p2));
+    expect(await runBuildStep(t.deps, RUN)).toMatchObject({ reason: 'build_patch_invalid' });
+  });
+});
+
+describe('shared protected-path list and defaults', () => {
+  it('exports one list and a check function', () => {
+    expect(PROTECTED_PATHS).toContain('.github');
+    expect(() => assertDeliverablePath('.github/x.yml', ['.github'])).toThrow();
+    expect(() => assertDeliverablePath('a/.gitmodules', ['a'])).toThrow();
+    expect(() => assertDeliverablePath('apps/x/y.ts', ['apps/x'])).not.toThrow();
+    expect(() => assertDeliverablePath('apps/y/y.ts', ['apps/x'])).toThrow();
+  });
+  it('build step config never allows commands', () => {
+    expect(buildSandboxConfigForTest().allowCommands).toBe(false);
+    expect(setup(cumulative).deps.sandboxConfig.allowCommands).toBe(false);
   });
 });
