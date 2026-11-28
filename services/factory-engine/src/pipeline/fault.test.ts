@@ -294,6 +294,8 @@ function verifier(run: FaultRun, failed: boolean, patch: Patch) {
               timedOut: false,
             });
           },
+          killAll: () => Promise.resolve(),
+          harnessSha256: () => Promise.resolve('c'.repeat(64)),
           readFile: () => Promise.resolve(text),
         } satisfies VerifierHandle),
     },

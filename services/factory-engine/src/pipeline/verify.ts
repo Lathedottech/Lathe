@@ -45,8 +45,17 @@ export interface VerifierHandle extends SandboxHandle {
   /** Starts the ephemeral Postgres for this verifier. The provider wires its URL into the container. */
   startEphemeralPostgres(): Promise<void>;
   exec(argv: readonly string[], options: { readonly timeoutMs: number }): Promise<VerifyExecResult>;
+  /**
+   * Kills every process in the verifier (process group or container stop), including
+   * background processes started by agent tests. Must resolve only when none can run.
+   */
+  killAll(): Promise<void>;
   /** Reads a file inside the verifier container. Resolves null when it does not exist. */
   readFile(path: string): Promise<string | null>;
+  /** SHA-256 of the harness tree the provider checked out of harnessRef, computed outside the verifier's gates. */
+  harnessSha256(): Promise<string>;
+  /** Same for the policy files. Optional: when absent the report's value is unchecked (known gap). */
+  policySha256?(): Promise<string>;
 }
 
 export interface VerifierSandboxContext extends SandboxCreateInput {
@@ -279,6 +288,7 @@ export async function runVerifyStep(
   let sandbox: VerifierHandle | undefined;
   let result: VerifyExecResult;
   let reportText: string | null;
+  let trusted: { harnessSha256: string; policySha256: string | null };
   try {
     sandbox = await deps.sandboxes.create(verifierSandboxSpec(deps.sandboxConfig), {
       targetApp: spec.targetApp,
@@ -292,6 +302,13 @@ export async function runVerifyStep(
     result = await sandbox.exec(verifyArgv(request, VERIFY_PATCH_FILE), {
       timeoutMs: deps.timeoutMs,
     });
+    // Kill everything first: a background process started by an agent test could
+    // otherwise rewrite the report after lathe-verify exits. Failure here is an error.
+    await sandbox.killAll();
+    trusted = {
+      harnessSha256: await sandbox.harnessSha256(),
+      policySha256: sandbox.policySha256 ? await sandbox.policySha256() : null,
+    };
     // Only read the report if the process exited normally; judge() rejects the rest.
     reportText =
       result.timedOut || result.exitCode === null
@@ -313,6 +330,10 @@ export async function runVerifyStep(
   }
 
   const { report } = judged;
+  if (report.harnessSha256 !== trusted.harnessSha256)
+    return error('report harness hash differs from the provider hash');
+  if (trusted.policySha256 !== null && report.policySha256 !== trusted.policySha256)
+    return error('report policy hash differs from the provider hash');
   const binding = bindingHash({
     commit: report.commit,
     patchSha256: patch.data.sha256,

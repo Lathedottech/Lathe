@@ -103,6 +103,9 @@ function setup(opts: {
   attempts?: number;
   patch?: Patch;
   postgresFails?: boolean;
+  killFails?: boolean;
+  providerHarness?: string;
+  rewriteAfterExec?: string;
 }) {
   const runs = new MemoryRunStore([
     { runId: RUN, state: 'VERIFYING', repairAttempts: opts.attempts ?? 0 },
@@ -144,8 +147,17 @@ function setup(opts: {
             reportText = reportFile ?? null;
             return rest;
           },
+          killAll: () => {
+            events.push('kill');
+            return opts.killFails ? Promise.reject(new Error('kill')) : Promise.resolve();
+          },
+          harnessSha256: () => Promise.resolve(opts.providerHarness ?? HARNESS),
           readFile: (path) => {
             reads.push(path);
+            events.push('read');
+            // A surviving background process rewrites the report; killAll prevents it.
+            if (opts.rewriteAfterExec !== undefined && !events.includes('kill'))
+              return Promise.resolve(opts.rewriteAfterExec);
             return Promise.resolve(reportText);
           },
         };
@@ -153,7 +165,7 @@ function setup(opts: {
       },
     },
   };
-  return { runs, evidence, deps, contexts, destroyed, execs, reads };
+  return { runs, evidence, deps, contexts, destroyed, execs, reads, events };
 }
 const stateOf = async (runs: MemoryRunStore) =>
   (await runs.listNonTerminal()).find((r) => r.runId === RUN)?.state;
@@ -190,6 +202,39 @@ describe('runVerifyStep', () => {
       expected,
     );
     expect(await t.evidence.verify(RUN)).toMatchObject({ ok: true });
+  });
+
+  it('kills every verifier process before reading the report', async () => {
+    const t = setup({ exec: () => out(report(), 0) });
+    await runVerifyStep(t.deps, RUN);
+    expect(t.events).toEqual(['create', 'kill', 'read']);
+  });
+
+  it('kill failure -> verification_error', async () => {
+    const t = setup({ exec: () => out(report(), 0), killFails: true });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+    expect(t.destroyed).toEqual(['v0']);
+    expect((await t.evidence.list(RUN)).some((e) => e.kind === 'verify_error')).toBe(true);
+  });
+
+  it('report rewritten with another harness hash -> verification_error', async () => {
+    const forged = JSON.stringify(report(undefined, { harnessSha256: 'f'.repeat(64) }));
+    const t = setup({ exec: () => out(forged, 0) });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+    expect((await t.evidence.list(RUN)).some((e) => e.kind === 'verify_result')).toBe(false);
+  });
+
+  it('provider harness hash differs from the report -> verification_error', async () => {
+    const t = setup({ exec: () => out(report(), 0), providerHarness: 'e'.repeat(64) });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+  });
+
+  it('a background rewrite is blocked by the kill, so the original report is read', async () => {
+    const t = setup({
+      exec: () => out(report(), 0),
+      rewriteAfterExec: JSON.stringify(report(undefined, { harnessSha256: 'f'.repeat(64) })),
+    });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'passed' });
   });
 
   it('verifier spec has no egress, no secrets, no Kiro', () => {
