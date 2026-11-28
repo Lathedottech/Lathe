@@ -65,3 +65,22 @@ Content changes required:
 Role rules stay as built: requesters see only their own tickets and no internal notes; team and project visibility follows the scope rules (P7-01), with explicit denies hiding a project.
 
 Acceptance for P6-05 and P7-04: every number on screen comes from a real query, every action shown is one the user's role can perform (the server still enforces), empty states are honest, and the "no hard-coded colors" check passes.
+## Judging criteria for the UI (Kiroween 2026)
+
+The judges said what they look for. Every P9 screen and both app UIs (P6-05, P7-04) should pass these checks.
+
+| Judge | What they want | What it means for our screens |
+|---|---|---|
+| Floor Mesters (UX, Kiro) | "Scare me, then make it easy." A little mischief, like a ghost that guides you or an error message that makes you laugh. "If I smile and still know what to tap next, you've won me over." | One clear next action on every screen. The ghost guide (P9-09) explains each run step and reacts when a gate catches the injected bug. Errors and empty states are short, a bit playful, and always say what to do next. |
+| Vivek Velso (CTO, AWS Hero) | A real problem, and "I wouldn't have imagined building this before Kiro." | The run screen shows the thesis in one view: the agent wrote it, Lathe verified it independently, a human approves. The caught bug and the repair are the center of the screen, not a side panel. |
+| Sameer Ali (creator) | Things that outlive the hackathon and make someone's life easier. | The two apps look like real tools a team would use: fast tables, keyboard access, clear roles. No demo-only decoration. |
+
+Rules for the playful copy:
+- **Mischief, never misinformation.** A joke may wrap the message, but the message names a real state and a real next step. Example: "Boo. Org B could read Org A's tickets. The tenant-isolation gate caught it, and Lathe is sending the repair agent in." Never a joke that hides what happened.
+- **The scare is real data.** The red "caught" moment shows the actual gate result and the "injected by Lathe" label. Never staged.
+- **Playful in the Workspace, calm in the apps.** Support Desk and Team Operations are work tools: keep their tone friendly and short, with at most one light touch in empty states. The ghost lives in the Workspace run screens.
+- **Accessible:** the ghost has a text alternative, respects `prefers-reduced-motion`, and never blocks a control. Contrast stays WCAG AA on the glass surfaces.
+
+The 30-second test: a stranger who lands on the Workspace or the landing page understands what Lathe does, who it is for and what to click within 30 seconds. Lead line: "Lathe lets AI agents build code, but never lets them grade it."
+
+For the video (P10-04): show a working screen in the first 10 to 15 seconds, start logged in, no typing on camera, no waiting. The best opening shot is the red tenant-isolation card turning green after the repair.
