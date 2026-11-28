@@ -37,6 +37,7 @@ function setup() {
     executor,
     store,
     runStoreFor: () => runStore,
+    publicOrigin: 'http://engine.test',
     newRequestId: () => `20000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
     pollMs: 1,
     sleep: async () => {},
@@ -409,6 +410,7 @@ describe('projects, specs and runs', () => {
         executor,
         store: s.store,
         runStoreFor: () => rs,
+        publicOrigin: 'http://engine.test',
         newRequestId: () => '60000000-0000-4000-8000-000000000001',
       });
     })();
@@ -730,6 +732,7 @@ describe('SSE run events', () => {
       executor: s.executor,
       store: s.store,
       runStoreFor: () => s.runStore,
+      publicOrigin: 'http://engine.test',
       newRequestId: () => '70000000-0000-4000-8000-0000000000ff',
       sleep: async () => {
         polls += 1;
@@ -889,6 +892,7 @@ describe('SSE session and limits', () => {
       executor: s.executor,
       store: s.store,
       runStoreFor: () => s.runStore,
+      publicOrigin: 'http://engine.test',
       newRequestId: () => '90000000-0000-4000-8000-0000000000ff',
       pollMs: 1,
       ...extra,
@@ -899,7 +903,7 @@ describe('SSE session and limits', () => {
 
   it('ends the stream when the session is deleted mid-stream, with no further events', async () => {
     let clock = 0;
-    let ctl: { s: ReturnType<typeof setup>; runId: string; ev: (n: number) => RunEvent };
+    const ctl = {} as { s: ReturnType<typeof setup>; runId: string; ev: (n: number) => RunEvent };
     const l = await live({
       nowMs: () => clock,
       sleep: async () => {
@@ -908,7 +912,7 @@ describe('SSE session and limits', () => {
         ctl.s.store.seedEvents(ctl.runId, [ctl.ev(0), ctl.ev(1)]);
       },
     });
-    ctl = l;
+    Object.assign(ctl, l);
     const res = await l.server.app.inject({
       method: 'GET',
       url: `/v1/runs/${l.runId}/events`,
@@ -920,7 +924,7 @@ describe('SSE session and limits', () => {
 
   it('ends the stream when the membership is removed mid-stream', async () => {
     let clock = 0;
-    let ctl: { s: ReturnType<typeof setup>; runId: string; ev: (n: number) => RunEvent };
+    const ctl = {} as { s: ReturnType<typeof setup>; runId: string; ev: (n: number) => RunEvent };
     const l = await live({
       nowMs: () => clock,
       sleep: async () => {
@@ -929,7 +933,7 @@ describe('SSE session and limits', () => {
         ctl.s.store.seedEvents(ctl.runId, [ctl.ev(0), ctl.ev(1)]);
       },
     });
-    ctl = l;
+    Object.assign(ctl, l);
     const res = await l.server.app.inject({
       method: 'GET',
       url: `/v1/runs/${l.runId}/events`,
@@ -941,7 +945,7 @@ describe('SSE session and limits', () => {
   it('does not re-check more often than every 5 seconds', async () => {
     let clock = 0;
     let polls = 0;
-    let ctl: { s: ReturnType<typeof setup>; runId: string; project: { id: string } };
+    const ctl = {} as { s: ReturnType<typeof setup>; runId: string; project: { id: string } };
     const l = await live({
       nowMs: () => clock,
       sleep: async () => {
@@ -962,7 +966,7 @@ describe('SSE session and limits', () => {
         }
       },
     });
-    ctl = l;
+    Object.assign(ctl, l);
     const res = await l.server.app.inject({
       method: 'GET',
       url: `/v1/runs/${l.runId}/events`,
@@ -1050,6 +1054,7 @@ describe('per-org run store on cancel', () => {
         if (!found) throw new Error('unknown org');
         return found;
       },
+      publicOrigin: 'http://engine.test',
       newRequestId: () => '91000000-0000-4000-8000-0000000000ff',
     });
     const foreign = await server.app.inject({
@@ -1094,6 +1099,20 @@ describe('same-origin check on writes', () => {
     ).toBe(201);
   });
 
+  it('allows the configured public origin behind a proxy where Host differs', async () => {
+    const s = setup();
+    const res = await post(s, {
+      host: 'internal-engine:8080',
+      origin: 'http://engine.test',
+      'sec-fetch-site': 'same-origin',
+    });
+    expect(res.statusCode).toBe(201);
+  });
+  it('refuses an origin that differs from the configured one even when Host matches it', async () => {
+    const s = setup();
+    const res = await post(s, { host: 'evil.test', origin: 'https://evil.test' });
+    expect(res.statusCode).toBe(403);
+  });
   it('does not apply to GET', async () => {
     const s = setup();
     const res = await s.app.inject({

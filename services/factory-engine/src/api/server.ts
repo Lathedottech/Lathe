@@ -30,13 +30,21 @@ export interface ApiDeps {
   readonly executor: Executor;
   readonly store: EngineApiStore;
   /**
-   * Builds the run store for one request, bound to the caller's org and (for Postgres) to
-   * the request's tenant transaction. Used only to cancel a run (a non-passing transition).
-   * The API never sets a passing state.
+   * Builds the run store for one request, bound to the caller's org. The 	x argument is
+   * not guaranteed to be used: the Postgres store opens its own withTenant transaction,
+   * so the run transition and the audit event are separate transactions until that store
+   * accepts an outer transaction (P5-08, Engine composition root). Used only to cancel a
+   * run (a non-passing transition). The API never sets a passing state.
    */
   readonly runStoreFor: (orgId: string, tx: unknown) => RunStore;
   /** Server-generated request id (a UUID). Never read from the client. */
   readonly newRequestId: () => string;
+  /**
+   * Public origin of the Engine as browsers see it (config LATHE_ENGINE_PUBLIC_ORIGIN),
+   * for example https://engine.example. Required: the composition root reads it from the
+   * environment and refuses to start in production without it.
+   */
+  readonly publicOrigin: string;
   /** Delay between polls of a live event stream. */
   readonly pollMs?: number;
   readonly sleep?: (ms: number) => Promise<void>;
@@ -76,17 +84,19 @@ function sendError(reply: FastifyReply, requestId: string, code: ErrorCode, mess
 }
 
 /**
- * Same-origin check for non-GET routes. Browsers always send Sec-Fetch-Site and
- * Origin on cross-site writes. Requests that carry neither are not browser requests.
+ * Origin check for non-GET routes. A browser write must carry an Origin equal to the
+ * configured public origin (the Host header is not used: it differs behind a reverse
+ * proxy). Sec-Fetch-Site other than same-origin or none is refused. Requests that carry
+ * neither header are not browser requests.
  */
-export function isSameOrigin(request: FastifyRequest): boolean {
+export function isSameOrigin(request: FastifyRequest, publicOrigin: string): boolean {
   const site = request.headers['sec-fetch-site'];
   if (typeof site === 'string' && site !== 'same-origin' && site !== 'none') return false;
   const origin = request.headers.origin;
   if (origin !== undefined) {
     if (typeof origin !== 'string') return false;
     try {
-      if (new URL(origin).host !== request.headers.host) return false;
+      if (new URL(origin).origin !== publicOrigin) return false;
     } catch {
       return false;
     }
@@ -179,12 +189,13 @@ export function buildApiServer(deps: ApiDeps): ApiServer {
     routes.push({ method: String(options.method), url: options.url, permission });
   });
 
+  const publicOrigin = new URL(deps.publicOrigin).origin;
   // CSRF defence in depth: a browser state-changing request must come from this origin.
   app.addHook('onRequest', async (request, reply) => {
     if (request.method === 'GET' || request.method === 'HEAD' || request.method === 'OPTIONS') {
       return;
     }
-    if (!isSameOrigin(request)) {
+    if (!isSameOrigin(request, publicOrigin)) {
       return sendError(reply, request.id, 'forbidden', 'cross-origin request refused');
     }
   });
@@ -372,7 +383,9 @@ export function buildApiServer(deps: ApiDeps): ApiServer {
     resourceType: 'run',
     handler: async (ctx, i) => {
       const runId = id(param(i, 'runId'));
-      // Org check and transition share the request's tenant transaction (ctx.tx).
+      // The org is bound per request by the org check and runStoreFor. The transition and the
+      // audit event are separate transactions until the Postgres run store accepts an outer
+      // transaction (P5-08).
       orNotFound(await store.getRun(ctx, runId));
       const runStore = deps.runStoreFor(ctx.orgId, ctx.tx);
       try {

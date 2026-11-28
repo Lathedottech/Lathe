@@ -16,6 +16,8 @@ P3-04 **partially completed**: Fastify routes for projects, specs, plans, runs, 
 - Specific C4 conflict codes (`stale_approval`, `invalid_state_transition`) travel as `ActionError('conflict')` with fixed messages mapped in the API layer, because the foundation `ActionErrorCode` has no such codes. Rejected: editing the foundation (out of scope).
 - Approval hash binding uses `hashContent` from P3-03 compared with the spec/plan/delivery hash; the store persists the approval. `InMemoryApprovals` is not used because persistence is the store's job. Self-approval of a spec is denied (403, audited).
 - Cancel uses `transitionRun(..., 'CANCELLED')` without a capability. The API cannot reach a passing state: the capability module is not exported.
+- Cancel binds the org per request (org check, then `runStoreFor(orgId, tx)`). Atomicity is not claimed: the Postgres run store opens its own `withTenant` transaction and ignores the passed one, so the transition and the audit event are separate transactions until that store accepts an outer transaction in P5-08 (Engine composition root).
+- Write-origin check: the request `Origin` is compared with the configured public origin (`publicOrigin` dependency, from `LATHE_ENGINE_PUBLIC_ORIGIN`; required, the composition root must refuse to start in production without it). The Host header is not used because it differs behind a reverse proxy. `Sec-Fetch-Site` other than same-origin/none is still refused. Tests: configured origin allowed, other origin 403, proxy case (Host differs, Origin equals configured) allowed.
 - SSE: runs after the action authorizes; `id: <seq>`; resume from `after` query or `Last-Event-ID` (query wins); reads the run state before the events so no event is lost at the terminal state; ends at a terminal state; polls otherwise.
 
 ## 4. Tests executed
@@ -30,6 +32,8 @@ Integration tests (`pnpm --filter @lathe/factory-engine test:integration`): **no
 - No Postgres `EngineApiStore` (needs RLS tables via `withTenant`, a non-owner role) and no composition in `src/main.ts` (does not exist yet). The foundation executor path is typed and built but not exercised against real Postgres here.
 - Not implemented C4 routes (return 404): `getMe`, `setActiveOrg`, `getOverview`, `listEvidence`, `getPatch`, `listVerificationReports`, `getDelivery`, `listAgents`. A test pins this list.
 - Plan creation and run start are not routes (orchestrator work, P3-05+); run creation only inserts a `DEFINED` run for an approved spec.
+- The per-user SSE stream counter (limit 3) is in process memory, so the limit is per Engine instance. Fine for the MVP (single instance).
+- `LATHE_ENGINE_PUBLIC_ORIGIN` is read by the composition root, which does not exist yet; the API takes it as `publicOrigin`.
 - SSE polling interval is a constant default (1 s); no heartbeat comments.
 - Role names (`viewer`, `operator`, `approver`, `owner`) are mine; confirm with architect/security. `security` review required (authz, API auth).
 - Request-id header is not echoed; the id is only in error bodies.
