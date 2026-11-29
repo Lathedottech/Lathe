@@ -23,4 +23,8 @@ export type { ValidationIssue, Validated } from './domain/validated.js';
 export * from './orchestrator/index.js';
 export * from './evidence/index.js';
 export * from './approvals/index.js';
+<<<<<<< HEAD
 export * from './pipeline/index.js';
+=======
+export * from './api/index.js';
+>>>>>>> origin/main
