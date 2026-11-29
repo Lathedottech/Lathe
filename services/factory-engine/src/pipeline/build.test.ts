@@ -491,6 +491,13 @@ describe('cumulative patch content', () => {
     const t = setup((i) => (i === 0 ? p1 : p2));
     expect((await runBuildStep(t.deps, RUN)).outcome).toBe('built');
   });
+  it('repeated blank and brace lines cannot hide a dropped block', async () => {
+    const block = ['export function f() {', '  return 1;', '}', '', 'export const k = 1;'];
+    const p1 = mk(lineDiff(F2, block), [F2]);
+    const p2 = mk(lineDiff(F2, ['', '}', '', '}', '', 'export const z = 2;']), [F2]);
+    const t = setup((i) => (i === 0 ? p1 : p2));
+    expect(await runBuildStep(t.deps, RUN)).toMatchObject({ reason: 'build_patch_invalid' });
+  });
   it('unlisted file must stay byte-identical', async () => {
     const p1 = mk(lineDiff(S, ['export const a = 1;']), [S]);
     const p2 = mk(lineDiff(S, ['export const a = 1;', 'more']) + lineDiff(F2, ['x']), [S, F2]);

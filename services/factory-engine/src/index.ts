@@ -12,7 +12,6 @@ export {
 } from './db/schema.js';
 export { ENGINE_MIGRATIONS_DIR, migrateEngineDatabase } from './db/migrations.js';
 export { PlanDraft, executionOrder, validatePlan } from './domain/plan.js';
-export {
   AcceptanceCheckId,
   RequirementId,
   SpecDocument,
