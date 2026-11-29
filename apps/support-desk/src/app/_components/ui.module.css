@@ -104,6 +104,10 @@
 }
 
 .button {
+  display: inline-block;
+  align-self: flex-start;
+  text-align: center;
+  text-decoration: none;
   font: inherit;
   font-weight: var(--weight-medium);
   color: var(--text-on-accent);

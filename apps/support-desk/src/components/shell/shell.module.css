@@ -1,0 +1,127 @@
+/* Support Desk shell (task P6-05). Tokens only. */
+.shell {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--space-3);
+  border-right: var(--border-width) solid var(--border-subtle);
+  background: var(--surface-raised);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-2);
+}
+.mark {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: var(--radius-md);
+  background: var(--surface-accent);
+  color: var(--text-accent);
+  font-weight: var(--weight-bold);
+}
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: var(--leading-tight);
+}
+.brandName {
+  font-weight: var(--weight-semibold);
+  color: var(--text-primary);
+}
+.brandSub {
+  font-size: var(--font-size-xs);
+  color: var(--text-muted);
+}
+.navList {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.navLink {
+  display: block;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
+.navLink:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.navActive {
+  background: var(--surface-accent);
+  color: var(--text-accent);
+  font-weight: var(--weight-medium);
+}
+.account {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding: var(--space-3) var(--space-2) 0;
+  border-top: var(--border-width) solid var(--border-subtle);
+  font-size: var(--font-size-sm);
+}
+.role,
+.user {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  color: var(--text-secondary);
+}
+.role {
+  flex-direction: row;
+  gap: var(--space-1);
+}
+.role strong {
+  color: var(--text-accent);
+  font-weight: var(--weight-medium);
+}
+.muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.main {
+  min-width: 0;
+  padding: var(--space-6);
+}
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  max-width: 72rem;
+}
+
+/* Tablet and below: the sidebar becomes a block above the page. */
+@media (max-width: 56rem) {
+  .shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sidebar {
+    border-right: none;
+    border-bottom: var(--border-width) solid var(--border-subtle);
+  }
+  .navList {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .account {
+    margin-top: 0;
+  }
+  .main {
+    padding: var(--space-4);
+  }
+}
