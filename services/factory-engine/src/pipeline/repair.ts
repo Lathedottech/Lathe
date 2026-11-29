@@ -1,3 +1,4 @@
+import { posix } from 'node:path';
 import {
   Patch,
   type KiroAdapter,
@@ -27,7 +28,7 @@ import {
   type BuildSandboxProvider,
   type PatchStore,
 } from './build.js';
-import { checkCumulativeContent } from './patch-content.js';
+import { checkRepairContent, type FailureLocations } from './patch-content.js';
 import type { SpecSource } from './plan.js';
 import { runVerifyStep, type PatchSource, type VerifyStepDeps } from './verify.js';
 
@@ -72,7 +73,13 @@ export interface FailingGate {
   readonly gate: string;
   readonly status: string;
   readonly summary: string;
-  readonly findings: readonly { readonly ruleId: string; readonly message: string }[];
+  readonly findings: readonly {
+    readonly ruleId: string;
+    readonly message: string;
+    /** Structured C3 location, when the gate reported one. */
+    readonly path?: string;
+    readonly line?: number;
+  }[];
 }
 
 const asRecord = (v: unknown): Record<string, unknown> =>
@@ -99,15 +106,40 @@ export function latestFailingGates(entries: readonly EvidenceEntry[]): FailingGa
       gate: String(p['gate'] ?? ''),
       status,
       summary: redactString(String(p['summary'] ?? '')).slice(0, MAX_TEXT),
-      findings: findings.slice(0, MAX_FINDINGS_PER_GATE).map((f) => ({
-        ruleId: redactString(String(asRecord(f)['ruleId'] ?? '')).slice(0, 200),
-        message: redactString(String(asRecord(f)['message'] ?? '')).slice(0, MAX_TEXT),
-      })),
+      findings: findings.slice(0, MAX_FINDINGS_PER_GATE).map((f) => {
+        const r = asRecord(f);
+        const path = r['path'];
+        const line = r['line'];
+        return {
+          ruleId: redactString(String(r['ruleId'] ?? '')).slice(0, 200),
+          message: redactString(String(r['message'] ?? '')).slice(0, MAX_TEXT),
+          ...(typeof path === 'string' ? { path: path.slice(0, 300) } : {}),
+          ...(typeof line === 'number' && Number.isInteger(line) && line >= 1 ? { line } : {}),
+        };
+      }),
     });
   }
   return out.slice(0, MAX_GATES);
 }
 
+/** Exact repo-relative form of a reported path; null when it is not a plain relative path. */
+function normalizeReportedPath(p: string): string | null {
+  const n = posix.normalize(p.replaceAll('\\', '/'));
+  return n === '' || n === '.' || n.startsWith('/') || n === '..' || n.startsWith('../') ? null : n;
+}
+/** File locations from the structured path/line of failing findings only. Never from message text. */
+export function failureLocations(gates: readonly FailingGate[]): FailureLocations {
+  const out = new Map<string, 'whole' | number[]>();
+  for (const f of gates.flatMap((g) => g.findings)) {
+    const path = f.path === undefined ? null : normalizeReportedPath(f.path);
+    if (path === null) continue;
+    const have = out.get(path);
+    if (f.line === undefined) out.set(path, 'whole');
+    else if (have === undefined) out.set(path, [f.line]);
+    else if (have !== 'whole') have.push(f.line);
+  }
+  return out;
+}
 function normalizeLine(s: string): string {
   return s
     .toLowerCase()
@@ -359,11 +391,8 @@ export async function runRepairStep(
     });
     return fail('repair_patch_invalid');
   }
-  // Build hunks must survive unless the failing-gate evidence names their file.
-  const failureText = JSON.stringify(gates);
-  const named = stored.data.files.filter((f) => failureText.includes(f));
-  const content = checkCumulativeContent(stored.data.diff, patch.diff, []);
-  const dropped = content?.filter((v) => !named.includes(v.path)) ?? null;
+  // Earlier build hunks must survive, except hunks at lines a gate finding reports (structured path/line only).
+  const dropped = checkRepairContent(stored.data.diff, patch.diff, failureLocations(gates));
   if (dropped === null || dropped.length > 0) {
     await deps.evidence.append(runId, 'repair_result', {
       attempt,
