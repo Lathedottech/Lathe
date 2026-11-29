@@ -278,10 +278,15 @@ export class PgApprovals implements PlanApprovalChecker, DeliveryApprovals, Plan
   ) {}
 
   check(subject: string, currentContent: unknown): Promise<ApprovalCheck> {
-    const hash = hashContent(currentContent);
     return withTenant(this.db, this.orgId, async (tx) => {
       const target = await resolve(tx, subject);
       if (!target) return { ok: false, reason: 'not_approved' };
+      // A delivery approval stores the verification binding hash itself (a sha256 the API
+      // shows the approver). Hashing it again would never match what the approver signed.
+      const hash =
+        target.type === 'delivery' && typeof currentContent === 'string'
+          ? currentContent
+          : hashContent(currentContent);
       const [latest] = await tx
         .select()
         .from(approvals)

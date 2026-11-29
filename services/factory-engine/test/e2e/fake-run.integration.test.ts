@@ -31,15 +31,26 @@ const HARNESS = 'd'.repeat(64);
 const POLICY = 'f'.repeat(64);
 const FILE = 'apps/support-desk/src/kb/list.ts';
 const FILTER = 'eq(articles.orgId, ctx.orgId),';
-const DIFF =
-  `diff --git a/${FILE} b/${FILE}\nnew file mode 100644\nindex 0000000..1111111\n--- /dev/null\n+++ b/${FILE}\n` +
-  '@@ -0,0 +1,5 @@\n' +
-  '+export const q = db.select().from(articles).where(and(\n' +
-  `+  ${FILTER}\n` +
-  '+  eq(articles.id, id),\n' +
-  '+));\n' +
-  '+export const y = 1;\n';
-const AGENT_PATCH = Patch.parse({ baseCommit: BASE, diff: DIFF, files: [FILE], sha256: sha256Hex(DIFF) });
+const DIFF = [
+  `diff --git a/${FILE} b/${FILE}`,
+  'new file mode 100644',
+  'index 0000000..1111111',
+  '--- /dev/null',
+  `+++ b/${FILE}`,
+  '@@ -0,0 +1,5 @@',
+  '+export const q = db.select().from(articles).where(and(',
+  `+  ${FILTER}`,
+  '+  eq(articles.id, id),',
+  '+));',
+  '+export const y = 1;',
+  '',
+].join('\n');
+const AGENT_PATCH = Patch.parse({
+  baseCommit: BASE,
+  diff: DIFF,
+  files: [FILE],
+  sha256: sha256Hex(DIFF),
+});
 
 const spec = {
   title: 'Knowledge base',
@@ -54,8 +65,10 @@ let db: NodePgDatabase;
 const orgId = parseOrgId(randomUUID());
 let operator = '';
 let approver = '';
+let deliverer = '';
 const OP = { authorization: 'Bearer op' };
 const APPROVER = { authorization: 'Bearer approver' };
+const DELIVERER = { authorization: 'Bearer deliverer' };
 
 /** Fake sandboxes: the "agent" always writes AGENT_PATCH. Tracks live agent sandboxes. */
 function fakePorts() {
@@ -84,7 +97,11 @@ function fakePorts() {
           durationMs: 3,
           summary: 'cross-tenant read',
           findings: [
-            { ruleId: 'tenant/read', message: `org B read an org A row via ${FILE}`, severity: 'critical' },
+            {
+              ruleId: 'tenant/read',
+              message: `org B read an org A row via ${FILE}`,
+              severity: 'critical',
+            },
           ],
           artifacts: [],
         }
@@ -109,22 +126,34 @@ function fakePorts() {
         verifierPatches.push(ctx.patch.sha256);
         // Stand-in for the tenant-isolation suite: the filter line must be present.
         const leak = !ctx.patch.diff.includes(FILTER);
-        const reportFor = (argv: readonly string[]): VerificationReport => ({
-          schemaVersion: 1,
-          app: 'support-desk',
-          commit: BASE,
-          harnessSha256: HARNESS,
-          policySha256: POLICY,
-          resultHash: sha256Hex(`${ctx.patch.sha256}:${String(leak)}`),
-          startedAt: '2026-12-01T00:00:00.000Z',
-          finishedAt: '2026-12-01T00:00:01.000Z',
-          overall: leak ? 'failed' : 'passed',
-          gates: GATE_ORDER.map((g) => gate(g, leak && g === 'tenant-isolation')),
-          // Mirrors the --fault flag the Engine passed, as lathe-verify does.
-          faultInjection: argv.includes('--fault')
-            ? { name: 'drop-tenant-filter', label: FAULT_LABEL }
-            : null,
-        }) as VerificationReport;
+        const reportFor = (argv: readonly string[]): VerificationReport =>
+          ({
+            schemaVersion: 1,
+            app: 'support-desk',
+            commit: BASE,
+            harnessSha256: HARNESS,
+            policySha256: POLICY,
+            resultHash: sha256Hex(`${ctx.patch.sha256}:${String(leak)}`),
+            startedAt: '2026-12-01T00:00:00.000Z',
+            finishedAt: '2026-12-01T00:00:01.000Z',
+            overall: leak ? 'failed' : 'passed',
+            gates: GATE_ORDER.map((g, i) =>
+              leak && i > GATE_ORDER.indexOf('tenant-isolation')
+                ? {
+                    gate: g,
+                    status: 'not_run' as const,
+                    durationMs: 0,
+                    summary: 'skipped',
+                    findings: [],
+                    artifacts: [],
+                  }
+                : gate(g, leak && g === 'tenant-isolation'),
+            ),
+            // Mirrors the --fault flag the Engine passed, as lathe-verify does.
+            faultInjection: argv.includes('--fault')
+              ? { name: 'drop-tenant-filter', label: FAULT_LABEL }
+              : null,
+          }) as VerificationReport;
         let report: VerificationReport | null = null;
         const handle: VerifierHandle = {
           id: `verifier-${String(++n)}`,
@@ -134,7 +163,12 @@ function fakePorts() {
           startEphemeralPostgres: () => Promise.resolve(),
           exec: (argv) => {
             report = reportFor(argv);
-            return Promise.resolve({ exitCode: leak ? 1 : 0, stdout: '', stderr: '', timedOut: false });
+            return Promise.resolve({
+              exitCode: leak ? 1 : 0,
+              stdout: '',
+              stderr: '',
+              timedOut: false,
+            });
           },
           readFile: () => Promise.resolve(report === null ? null : JSON.stringify(report)),
         };
@@ -152,6 +186,7 @@ function makeEngine() {
   // The operator is an owner, so a refused self-approval is separation of duties, not a missing permission.
   executor.sessions.set('op', { userId: operator, orgId, role: 'owner' });
   executor.sessions.set('approver', { userId: approver, orgId, role: 'approver' });
+  executor.sessions.set('deliverer', { userId: deliverer, orgId, role: 'approver' });
   const engine = createEngine(
     {
       db,
@@ -235,6 +270,7 @@ beforeAll(async () => {
   };
   operator = await user('operator');
   approver = await user('approver');
+  deliverer = await user('deliverer');
 });
 
 afterAll(async () => {
@@ -257,16 +293,24 @@ describe('fake end-to-end run', () => {
 
       // The planner ran; the run waits for a human to approve the plan.
       const planned = await getRun(engine, runId);
-      if (planned.state !== 'PLANNED') console.log('DEBUG', JSON.stringify((await new PgEvidenceLog(db, orgId, { now: () => new Date() }).list(runId)).map((e) => [e.kind, e.payload])).slice(0, 3000));
       expect(planned.state).toBe('PLANNED');
       expect(planned.planId).not.toBeNull();
-      expect(await engine.runPipeline(orgId, runId)).toMatchObject({ status: 'waiting', for: 'plan' });
+      expect(await engine.runPipeline(orgId, runId)).toMatchObject({
+        status: 'waiting',
+        for: 'plan',
+      });
       const plan = await call(engine, 'GET', `/v1/plans/${String(planned.planId)}`, OP);
       // The spec's submitter may not approve its plan.
-      const selfPlan = await call(engine, 'POST', `/v1/plans/${String(planned.planId)}/decision`, OP, {
-        decision: 'approved',
-        contentSha256: plan.body['contentSha256'],
-      });
+      const selfPlan = await call(
+        engine,
+        'POST',
+        `/v1/plans/${String(planned.planId)}/decision`,
+        OP,
+        {
+          decision: 'approved',
+          contentSha256: plan.body['contentSha256'],
+        },
+      );
       expect(selfPlan.status).toBe(403);
       const approvedPlan = await call(
         engine,
@@ -280,7 +324,6 @@ describe('fake end-to-end run', () => {
 
       // Build -> verify fails on tenant isolation (injected) -> repair -> fresh verify passes.
       const awaiting = await getRun(engine, runId);
-      if (awaiting.state !== 'AWAITING_APPROVAL') console.log('DEBUG', JSON.stringify((await new PgEvidenceLog(db, orgId, { now: () => new Date() }).list(runId)).map((e) => [e.kind, e.payload])).slice(0, 4000));
       expect(awaiting.state).toBe('AWAITING_APPROVAL');
       expect(awaiting.repairAttempts).toBe(1);
       expect(live.size).toBe(0);
@@ -292,16 +335,17 @@ describe('fake end-to-end run', () => {
       const entries = await evidence.list(runId);
       const kinds = entries.map((e) => e.kind);
       const injected = entries.find((e) => e.kind === 'fault_injected');
-      expect(injected?.payload).toMatchObject({ label: 'injected by Lathe', fault: 'drop-tenant-filter' });
+      expect(injected?.payload).toMatchObject({
+        label: 'injected by Lathe',
+        fault: 'drop-tenant-filter',
+      });
       const results = entries
         .filter((e) => e.kind === 'verify_result')
         .map((e) => e.payload as Record<string, unknown>);
       expect(results.map((r) => r['overall'])).toEqual(['failed', 'passed']);
       expect(results[0]?.['faultInjection']).toMatchObject({ label: 'injected by Lathe' });
       const failedGate = entries.find(
-        (e) =>
-          e.kind === 'verify_gate' &&
-          (e.payload as { status?: string }).status === 'failed',
+        (e) => e.kind === 'verify_gate' && (e.payload as { status?: string }).status === 'failed',
       );
       expect(failedGate?.payload).toMatchObject({ gate: 'tenant-isolation' });
       expect(kinds.indexOf('fault_injected')).toBeLessThan(kinds.indexOf('verify_result'));
@@ -314,21 +358,32 @@ describe('fake end-to-end run', () => {
       expect(results[1]?.['bindingHash']).toBe(expectedBinding);
 
       // Delivery: whoever started the run may not approve it; a second person does.
-      expect(await engine.runPipeline(orgId, runId)).toMatchObject({ status: 'waiting', for: 'delivery' });
+      expect(await engine.runPipeline(orgId, runId)).toMatchObject({
+        status: 'waiting',
+        for: 'delivery',
+      });
       const selfDelivery = await call(engine, 'POST', `/v1/runs/${runId}/delivery/decision`, OP, {
         decision: 'approved',
         contentSha256: expectedBinding,
       });
       expect(selfDelivery.status).toBe(403);
       expect(prs).toHaveLength(0);
-      const delivered = await call(engine, 'POST', `/v1/runs/${runId}/delivery/decision`, APPROVER, {
-        decision: 'approved',
-        contentSha256: expectedBinding,
-      });
+      const delivered = await call(
+        engine,
+        'POST',
+        `/v1/runs/${runId}/delivery/decision`,
+        DELIVERER,
+        {
+          decision: 'approved',
+          contentSha256: expectedBinding,
+        },
+      );
       expect(delivered.status).toBe(201);
-      expect(delivered.body).toMatchObject({ contentSha256: expectedBinding, approverId: approver });
+      expect(delivered.body).toMatchObject({
+        contentSha256: expectedBinding,
+        approverId: deliverer,
+      });
       await engine.idle();
-
       expect((await getRun(engine, runId)).state).toBe('DELIVERED');
       expect(prs).toHaveLength(1);
       const final = await evidence.list(runId);
