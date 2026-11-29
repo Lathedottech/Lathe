@@ -5,6 +5,7 @@ import {
   FAULT_LABEL,
   FaultName,
   VERIFY_EXIT_CODES,
+  VERIFY_REPORT_STDOUT_PREFIX,
   VerifyRequest,
   type GateId,
 } from '@lathe/shared-contracts';
@@ -24,6 +25,8 @@ export interface CliDeps {
   readonly gates?: Readonly<Record<GateId, Gate>>;
   readonly now?: () => Date;
   readonly stderr?: (line: string) => void;
+  /** Receives the one report line. Defaults to process stdout. */
+  readonly stdout?: (line: string) => void;
   readonly harnessDir?: string;
   readonly policyDir?: string;
 }
@@ -73,6 +76,7 @@ export function parseArgs(argv: readonly string[]): CliArgs | string {
 /** `lathe-verify` entry point. Returns the process exit code from `VERIFY_EXIT_CODES`. */
 export async function main(argv: readonly string[], deps: CliDeps = {}): Promise<number> {
   const stderr = deps.stderr ?? ((line: string) => void process.stderr.write(`${line}\n`));
+  const stdout = deps.stdout ?? ((line: string) => void process.stdout.write(`${line}\n`));
   const args = parseArgs(argv);
   if (typeof args === 'string') {
     stderr(`${args}\n${USAGE}`);
@@ -122,7 +126,10 @@ export async function main(argv: readonly string[], deps: CliDeps = {}): Promise
   });
   const reportPath = resolve(args.report);
   await mkdir(dirname(reportPath), { recursive: true });
-  await writeFile(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+  // Serialized once: the file and the stdout line carry the same bytes.
+  const json = JSON.stringify(report);
+  await writeFile(reportPath, `${json}\n`, 'utf8');
+  stdout(`${VERIFY_REPORT_STDOUT_PREFIX}${json}`);
   stderr(
     `lathe-verify: ${report.overall} (${report.gates.map((g) => `${g.gate}=${g.status}`).join(', ')})`,
   );
