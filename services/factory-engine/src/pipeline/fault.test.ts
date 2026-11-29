@@ -6,6 +6,7 @@ import {
   type Patch,
   type SandboxHandle,
   type VerificationReport,
+  VERIFY_REPORT_STDOUT_PREFIX,
 } from '@lathe/shared-contracts';
 import { describe, expect, it } from 'vitest';
 import { InMemoryApprovals } from '../approvals/index.js';
@@ -289,11 +290,14 @@ function verifier(run: FaultRun, failed: boolean, patch: Patch) {
             text = JSON.stringify(report(failed, run.faultInjection !== null));
             return Promise.resolve({
               exitCode: failed ? 1 : 0,
-              stdout: '',
+              stdout: `${VERIFY_REPORT_STDOUT_PREFIX}${text}\n`,
               stderr: '',
               timedOut: false,
             });
           },
+          killAll: () => Promise.resolve(),
+          harnessSha256: () => Promise.resolve('c'.repeat(64)),
+          policySha256: () => Promise.resolve('d'.repeat(64)),
           readFile: () => Promise.resolve(text),
         } satisfies VerifierHandle),
     },

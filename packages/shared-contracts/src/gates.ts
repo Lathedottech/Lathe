@@ -128,6 +128,9 @@ export const VerifyRequest = z.strictObject({
 });
 export type VerifyRequest = z.infer<typeof VerifyRequest>;
 
+/** Prefix of the single stdout line carrying the compact JSON report (v1.3). Ends with a space. */
+export const VERIFY_REPORT_STDOUT_PREFIX = 'lathe-verify-report ';
+
 export const VERIFY_EXIT_CODES = { passed: 0, failed: 1, error: 2 } as const satisfies Record<
   OverallStatus,
   number
