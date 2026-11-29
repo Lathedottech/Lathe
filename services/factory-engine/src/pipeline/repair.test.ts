@@ -49,7 +49,17 @@ const OK_FILE = 'apps/support-desk/src/kb/create.ts';
 const KEEP_FILE = 'apps/support-desk/src/kb/keep.ts';
 const HARNESS_FILE = 'packages/verification-harness/src/gates.ts';
 
-function gate(g: GateResult['gate'], i: number, failMessage: string | null): GateResult {
+interface Finding {
+  readonly path?: string;
+  readonly line?: number;
+  readonly text?: string;
+}
+function gate(
+  g: GateResult['gate'],
+  i: number,
+  failMessage: string | null,
+  loc: Finding,
+): GateResult {
   if (failMessage === null || i < FAIL_AT)
     return {
       gate: g,
@@ -66,13 +76,19 @@ function gate(g: GateResult['gate'], i: number, failMessage: string | null): Gat
       durationMs: 9,
       summary: 'cross-tenant read',
       findings: [
-        { ruleId: 'tenant/read', message: `${failMessage} in ${OK_FILE}`, severity: 'critical' },
+        {
+          ruleId: 'tenant/read',
+          message: `${failMessage} in ${loc.text ?? OK_FILE}`,
+          severity: 'critical',
+          path: loc.path ?? OK_FILE,
+          ...(loc.path === undefined || loc.line !== undefined ? { line: loc.line ?? 1 } : {}),
+        },
       ],
       artifacts: [],
     };
   return { gate: g, status: 'not_run', durationMs: 0, summary: '', findings: [], artifacts: [] };
 }
-function report(failMessage: string | null): VerificationReport {
+function report(failMessage: string | null, loc: Finding): VerificationReport {
   return {
     schemaVersion: 1,
     app: 'support-desk',
@@ -83,7 +99,7 @@ function report(failMessage: string | null): VerificationReport {
     startedAt: '2026-12-01T00:00:00.000Z',
     finishedAt: '2026-12-01T00:00:01.000Z',
     overall: failMessage === null ? 'passed' : 'failed',
-    gates: GATE_ORDER.map((g, i) => gate(g, i, failMessage)),
+    gates: GATE_ORDER.map((g, i) => gate(g, i, failMessage, loc)),
     faultInjection: null,
   } as VerificationReport;
 }
@@ -93,6 +109,9 @@ type RepairMode = 'ok' | 'harness' | 'throw' | 'drop';
 function setup(opts: {
   verifyScript: (n: number) => string | null;
   repairMode?: (n: number) => RepairMode;
+  initial?: Patch;
+  repairPatch?: Patch;
+  finding?: Finding;
 }) {
   const runs = new MemoryRunStore([{ runId: RUN, state: 'VERIFYING', repairAttempts: 0 }]);
   const evidence = new InMemoryEvidenceLog(clock);
@@ -101,7 +120,7 @@ function setup(opts: {
   const destroyed: string[] = [];
   const verifiers: string[] = [];
   const saved: Patch[] = [];
-  let current: Patch = patchOf(OK_FILE, 0, true);
+  let current: Patch = opts.initial ?? patchOf(OK_FILE, 0, true);
   let verifies = 0;
   let starts = 0;
 
@@ -153,6 +172,7 @@ function setup(opts: {
             collectPatch: () => {
               const mode = opts.repairMode?.(index) ?? 'ok';
               if (mode === 'throw') return Promise.reject(new Error('collect failed'));
+              if (opts.repairPatch) return Promise.resolve(opts.repairPatch);
               return Promise.resolve(
                 mode === 'harness'
                   ? patchOf(HARNESS_FILE, index + 1)
@@ -191,7 +211,7 @@ function setup(opts: {
             startEphemeralPostgres: () => Promise.resolve(),
             exec: () => {
               const message = opts.verifyScript(verifies++);
-              text = JSON.stringify(report(message));
+              text = JSON.stringify(report(message, opts.finding ?? {}));
               return Promise.resolve({
                 exitCode: message === null ? VERIFY_EXIT_CODES.passed : VERIFY_EXIT_CODES.failed,
                 stdout: '',
@@ -334,6 +354,100 @@ describe('runRepairLoop', () => {
     expect(t.runs.events.at(-1)?.payload.reason).toBe('repair_patch_invalid');
   });
 
+  const KB = 'apps/support-desk/src/kb/';
+  const hunks = (file: string, parts: readonly (readonly [number, string])[]): string =>
+    `diff --git a/${file} b/${file}\nindex 1111111..2222222 100644\n--- a/${file}\n+++ b/${file}\n` +
+    parts.map(([at, text]) => `@@ -${String(at)},0 +${String(at)} @@\n+${text}\n`).join('');
+  const patchFrom = (diff: string, files: string[]): Patch =>
+    ({ baseCommit: BASE, diff, files, sha256: sha256Hex(diff) }) as Patch;
+  const outcome = async (t: ReturnType<typeof setup>) => {
+    const e = (await t.evidence.list(RUN)).find((x) => x.kind === 'repair_result');
+    return e?.payload as { outcome: string; violations?: { path: string; rule: string }[] };
+  };
+
+  it('text in failure output does not exempt a file: only the structured path does (a.ts named, ba.ts dropped)', async () => {
+    const both = patchFrom(hunks(KB + 'a.ts', [[2, 'a1']]) + hunks(KB + 'ba.ts', [[2, 'b1']]), [
+      KB + 'a.ts',
+      KB + 'ba.ts',
+    ]);
+    const onlyA = patchFrom(hunks(KB + 'a.ts', [[2, 'a2']]), [KB + 'a.ts']);
+    const t = setup({
+      verifyScript: () => 'org B read org A row',
+      initial: both,
+      repairPatch: onlyA,
+      // The message text (agent-influenced) mentions ba.ts; the structured path is a.ts.
+      finding: { path: KB + 'a.ts', line: 2, text: KB + 'ba.ts' },
+    });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('failed');
+    expect(t.saved).toHaveLength(0);
+    const p = await outcome(t);
+    expect(p.outcome).toBe('repair_patch_invalid');
+    expect(p.violations).toEqual([{ path: KB + 'ba.ts', rule: 'dropped_file' }]);
+  });
+
+  it('dropping an unrelated hunk of the named file is rejected', async () => {
+    const before = patchFrom(
+      hunks(KB + 'a.ts', [
+        [2, 'keepMe'],
+        [12, 'broken'],
+      ]),
+      [KB + 'a.ts'],
+    );
+    const dropsKeep = patchFrom(hunks(KB + 'a.ts', [[12, 'fixed']]), [KB + 'a.ts']);
+    const t = setup({
+      verifyScript: () => 'org B read org A row',
+      initial: before,
+      repairPatch: dropsKeep,
+      finding: { path: KB + 'a.ts', line: 12 },
+    });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('failed');
+    expect(t.saved).toHaveLength(0);
+    const p = await outcome(t);
+    expect(p.violations).toEqual([{ path: KB + 'a.ts', rule: 'dropped_added_lines' }]);
+  });
+
+  it('the intended fix passes: the hunk at the reported line changes, the others stay', async () => {
+    const before = patchFrom(
+      hunks(KB + 'a.ts', [
+        [2, 'keepMe'],
+        [12, 'broken'],
+      ]),
+      [KB + 'a.ts'],
+    );
+    const fixed = patchFrom(
+      hunks(KB + 'a.ts', [
+        [2, 'keepMe'],
+        [12, 'fixed'],
+      ]),
+      [KB + 'a.ts'],
+    );
+    const t = setup({
+      verifyScript: (n) => (n === 0 ? 'org B read org A row' : null),
+      initial: before,
+      repairPatch: fixed,
+      finding: { path: KB + 'a.ts', line: 12 },
+    });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('passed');
+    expect(t.saved).toHaveLength(1);
+  });
+
+  it('a file named without a line is treated as wholly named (documented limit)', async () => {
+    const before = patchFrom(
+      hunks(KB + 'a.ts', [
+        [2, 'one'],
+        [12, 'two'],
+      ]),
+      [KB + 'a.ts'],
+    );
+    const rewritten = patchFrom(hunks(KB + 'a.ts', [[2, 'other']]), [KB + 'a.ts']);
+    const t = setup({
+      verifyScript: (n) => (n === 0 ? 'org B read org A row' : null),
+      initial: before,
+      repairPatch: rewritten,
+      finding: { path: KB + 'a.ts' },
+    });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('passed');
+  });
   it('exhausted attempts end FAILED with reason repair_exhausted', async () => {
     const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo'];
     const t = setup({ verifyScript: (n) => `failure kind ${words[n] ?? 'zulu'}` });

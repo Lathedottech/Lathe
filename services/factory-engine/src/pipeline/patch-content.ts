@@ -19,9 +19,16 @@ export interface ContentViolation {
   readonly rule: 'dropped_file' | 'changed_unlisted_file' | 'dropped_added_lines';
 }
 
+interface Hunk {
+  /** Line range in the new file (inclusive), from the +c,d part of the header. */
+  readonly start: number;
+  readonly end: number;
+  readonly added: string[];
+}
 interface Section {
   readonly raw: string;
   readonly added: string[];
+  readonly hunks: Hunk[];
 }
 
 function sectionPath(header: string): string | null {
@@ -40,13 +47,22 @@ function splitSections(diff: string): Map<string, Section> | null {
   const flush = (): void => {
     if (!current) return;
     if (current.lines[current.lines.length - 1] === '') current.lines.pop();
-    let inHunk = false;
+    let hunk: Hunk | undefined;
     const added: string[] = [];
+    const hunks: Hunk[] = [];
     for (const l of current.lines) {
-      if (l.startsWith('@@ ')) inHunk = true;
-      else if (inHunk && l.startsWith('+')) added.push(l.slice(1));
+      if (l.startsWith('@@ ')) {
+        const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
+        const start = Number(m?.[1] ?? 0);
+        const count = m?.[2] === undefined ? 1 : Number(m[2]);
+        hunk = { start, end: start + Math.max(count, 1) - 1, added: [] };
+        hunks.push(hunk);
+      } else if (hunk && l.startsWith('+')) {
+        added.push(l.slice(1));
+        hunk.added.push(l.slice(1));
+      }
     }
-    out.set(current.path, { raw: current.lines.join('\n'), added });
+    out.set(current.path, { raw: current.lines.join('\n'), added, hunks });
   };
   for (const line of lines) {
     if (line.startsWith('diff --git ')) {
@@ -85,6 +101,65 @@ export function checkCumulativeContent(
     const remaining = new Map<string, number>();
     for (const l of after.added) remaining.set(l, (remaining.get(l) ?? 0) + 1);
     for (const l of before.added) {
+      const n = remaining.get(l) ?? 0;
+      if (n === 0) {
+        violations.push({ path, rule: 'dropped_added_lines' });
+        break;
+      }
+      remaining.set(l, n - 1);
+    }
+  }
+  return violations;
+}
+
+/**
+ * Lines of a file the failing gates point at: 'whole' when a gate names the
+ * file without a line, otherwise the reported line numbers (new-file numbering,
+ * since the verifier ran on the patched tree).
+ */
+export type FailureLocations = ReadonlyMap<string, 'whole' | readonly number[]>;
+
+/**
+ * Repair-patch content check (P5-04). Same as checkCumulativeContent with no
+ * listed paths, except for files the failure names (exact normalized path):
+ *  - named with line numbers: earlier hunks whose new-file range does NOT contain
+ *    a reported line must survive (added-line multiset); overlapping hunks may
+ *    change;
+ *  - named without a line: the whole file is treated as named, so its earlier
+ *    hunks may change (the gate gave no finer location);
+ *  - every other file: section byte-identical.
+ * A file missing from the new patch is allowed only if all its earlier hunks are exempt.
+ */
+export function checkRepairContent(
+  previousDiff: string,
+  nextDiff: string,
+  failures: FailureLocations,
+): readonly ContentViolation[] | null {
+  const prev = splitSections(previousDiff);
+  const next = splitSections(nextDiff);
+  if (prev === null || next === null) return null;
+  const violations: ContentViolation[] = [];
+  for (const [path, before] of prev) {
+    const after = next.get(path);
+    const named = failures.get(path);
+    if (named === undefined) {
+      if (!after) violations.push({ path, rule: 'dropped_file' });
+      else if (after.raw !== before.raw) violations.push({ path, rule: 'changed_unlisted_file' });
+      continue;
+    }
+    const required =
+      named === 'whole'
+        ? []
+        : before.hunks
+            .filter((h) => !named.some((n) => n >= h.start && n <= h.end))
+            .flatMap((h) => h.added);
+    if (!after) {
+      if (required.length > 0) violations.push({ path, rule: 'dropped_file' });
+      continue;
+    }
+    const remaining = new Map<string, number>();
+    for (const l of after.added) remaining.set(l, (remaining.get(l) ?? 0) + 1);
+    for (const l of required) {
       const n = remaining.get(l) ?? 0;
       if (n === 0) {
         violations.push({ path, rule: 'dropped_added_lines' });
