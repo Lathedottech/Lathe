@@ -82,14 +82,6 @@ describe('writes check locations and every rawInput path', () => {
     expect(decide(call('edit'))).toBe(false);
     expect(decide(call('edit', [], { content: 'x' }))).toBe(false);
   });
-  it('checks the cwd of a command and still honours allowCommands', () => {
-    const allow: PermissionPolicy = { ...policy, allowCommands: true };
-    const run = (rawInput: unknown) =>
-      decidePermission(allow, call('execute', [], rawInput), readRoots).allowed;
-    expect(run({ command: '/usr/bin/npm test', cwd: '/workspace/app' })).toBe(true);
-    expect(run({ command: 'ls', cwd: '/home/agent/.kiro' })).toBe(false);
-    expect(decide(call('execute', [], { command: 'ls' }))).toBe(false);
-  });
 });
 
 describe('path normalization', () => {
@@ -173,6 +165,62 @@ describe('property: decisions follow the roots', () => {
         if (!bad && all.length > 0) expect(allowed).toBe(true);
       }),
       { numRuns: 500 },
+    );
+  });
+});
+
+describe('uri, url and href are path keys', () => {
+  it('rejects file:// URIs outside the roots, in known and unknown keys', () => {
+    expect(decide(call('read', [], { uri: 'file:///etc/passwd' }))).toBe(false);
+    expect(decide(call('read', ['/workspace/app/a.ts'], { whatever: 'file:///etc/passwd' }))).toBe(
+      false,
+    );
+    expect(decide(call('read', [], { nested: [{ x: 'file:///proc/self/environ' }] }))).toBe(false);
+    expect(
+      decide(call('read', [], { uri: 'file:///workspace/app/%2e%2e/%2e%2e/etc/passwd' })),
+    ).toBe(false);
+  });
+  it('allows a file:// URI inside the roots and rejects other schemes or hosts', () => {
+    expect(decide(call('read', [], { uri: 'file:///workspace/app/src/a.ts' }))).toBe(true);
+    expect(decide(call('read', [], { url: 'https://example.com/a' }))).toBe(false);
+    expect(decide(call('read', [], { href: 'file://host/workspace/app/a.ts' }))).toBe(false);
+  });
+});
+
+describe('execute is always denied', () => {
+  const allow: PermissionPolicy = { ...policy, allowCommands: true };
+  const base = { cwd: '/workspace/app' };
+  it.each([
+    'pnpm test',
+    'pnpm exec vitest run',
+    'pnpm exec tsc --noEmit',
+    'git status --short',
+    'cat /etc/passwd',
+    'printenv KIRO_API_KEY',
+  ])('denies %s whatever the policy says', (command) => {
+    for (const p of [policy, allow])
+      expect(
+        decidePermission(p, call('execute', [], { command, ...base }), readRoots).allowed,
+      ).toBe(false);
+  });
+  it('denies the edit-then-run sequence: malicious package.json, then pnpm test', () => {
+    const write = call('edit', [], {
+      path: '/workspace/app/package.json',
+      content: JSON.stringify({ scripts: { test: 'node steal-secrets.js' } }),
+    });
+    expect(decidePermission(allow, write, readRoots).allowed).toBe(true);
+    const run = call('execute', [], { command: 'pnpm test', ...base });
+    const verdict = decidePermission(allow, run, readRoots);
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe('commands not allowed');
+  });
+  it('property: no command string is ever allowed', () => {
+    fc.assert(
+      fc.property(fc.string({ maxLength: 40 }), (command) => {
+        const c = call('execute', [], { command, ...base });
+        expect(decidePermission(allow, c, readRoots).allowed).toBe(false);
+      }),
+      { numRuns: 200 },
     );
   });
 });

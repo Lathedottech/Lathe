@@ -31,10 +31,12 @@ const PATH_KEYS = new Set(
     'oldPath',
     'cwd',
     'directory',
+    'uri',
+    'url',
+    'href',
   ].map((k) => k.toLowerCase()),
 );
 /** Keys whose string values hold commands, not paths, so the "looks absolute" scan skips them. */
-const COMMAND_KEYS = new Set(['command', 'cmd', 'args', 'script']);
 const MAX_WALK_NODES = 500;
 const MAX_WALK_DEPTH = 8;
 
@@ -47,6 +49,18 @@ function normalizeAbs(path: string): string | undefined {
 function isUnder(path: string, root: string): boolean {
   const r = normalizeAbs(root);
   return r !== undefined && (path === r || path.startsWith(r === '/' ? '/' : r + '/'));
+}
+
+/** `file:///a/b` to `/a/b`. Undefined for a remote host, bad escapes or a NUL. */
+function fileUriToPath(uri: string): string | undefined {
+  const rest = uri.slice('file://'.length);
+  if (!rest.startsWith('/')) return undefined; // a host part (file://host/...) cannot be checked
+  try {
+    const decoded = decodeURIComponent(rest);
+    return decoded.includes('\0') ? undefined : decoded;
+  } catch {
+    return undefined;
+  }
 }
 
 interface Collected {
@@ -67,8 +81,11 @@ function collectRawPaths(raw: unknown, scanValues: boolean): Collected {
     }
     const keyed = key !== undefined && PATH_KEYS.has(key.toLowerCase());
     if (typeof value === 'string') {
-      const commandish = key !== undefined && COMMAND_KEYS.has(key.toLowerCase());
-      if (keyed || (scanValues && !commandish && value.startsWith('/'))) {
+      if (value.toLowerCase().startsWith('file://')) {
+        const p = fileUriToPath(value);
+        if (p === undefined) out.unresolvable = true;
+        else out.paths.push(p);
+      } else if (keyed || (scanValues && value.startsWith('/'))) {
         if (value.startsWith('/')) out.paths.push(value);
         else out.unresolvable = true;
       }
@@ -101,6 +118,8 @@ function checkPaths(paths: readonly string[], roots: readonly string[]): PathChe
  * tool kind, an access without a path, or any path (in `locations` or anywhere in
  * `rawInput`) outside the allowed roots or inside a denied root all reject.
  *
+ * `execute` is always denied: a command would run code from the writable app directory
+ * (package.json scripts, vitest or eslint config). Tests run in the verifier.
  * `readRoots` are the container paths of the target app and application-foundation
  * mounts. When omitted, reads are limited to `policy.allowWritesUnder`.
  * Symlinks are not resolved here; the sandbox must not contain links that leave the
@@ -116,25 +135,22 @@ export function decidePermission(
   const isRead = READ_KINDS.has(kind);
   const isWrite = WRITE_KINDS.has(kind);
   const isThink = kind === 'think';
-  const isExecute = kind === 'execute';
-  if (!isRead && !isWrite && !isThink && !isExecute)
+  if (kind === 'execute') return { allowed: false, reason: 'commands not allowed' };
+  if (!isRead && !isWrite && !isThink)
     return { allowed: false, reason: `tool kind ${kind.slice(0, 50)} not allowed` };
-  if (isExecute && !policy.allowCommands)
-    return { allowed: false, reason: 'commands not allowed by policy' };
 
   const located = toolCall.locations?.map((l) => l.path) ?? [];
-  const raw = collectRawPaths(toolCall.rawInput, !isExecute);
+  const raw = collectRawPaths(toolCall.rawInput, true);
   const paths = [...located, ...raw.paths];
   if (raw.unresolvable)
     return { allowed: false, reason: `${kind} names a path that cannot be checked` };
   if (paths.length === 0) {
-    if (isThink || isExecute) return { allowed: true, reason: `${kind} allowed` };
+    if (isThink) return { allowed: true, reason: `${kind} allowed` };
     return { allowed: false, reason: `${kind} without a location` };
   }
-  const roots =
-    isWrite || isExecute
-      ? policy.allowWritesUnder
-      : [...(readRoots ?? []), ...policy.allowWritesUnder];
+  const roots = isWrite
+    ? policy.allowWritesUnder
+    : [...(readRoots ?? []), ...policy.allowWritesUnder];
   const result = checkPaths(paths, roots);
   if (!result.ok) return { allowed: false, reason: `${kind}: ${result.why}`.slice(0, 500) };
   return { allowed: true, reason: `${kind} under allowed paths` };

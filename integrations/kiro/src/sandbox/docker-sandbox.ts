@@ -11,7 +11,7 @@ import {
   type SandboxRunner,
   type SecretEnvName,
 } from '@lathe/shared-contracts';
-import { hostSpawn, type SpawnFn } from '../process.js';
+import { hostSpawn, markSandboxSpawn, type SpawnFn } from '../process.js';
 import { buildSandboxRunArgs } from './docker-args.js';
 import { KIRO_EGRESS_HOSTS, buildNetworkCreateArgs, buildProxyRunArgs } from './egress-proxy.js';
 import type { CommandResult, CommandRunner } from './command.js';
@@ -123,13 +123,19 @@ class DockerSandbox implements SandboxHandle {
     private readonly runner: CommandRunner,
   ) {}
 
+  /**
+   * LEGACY host-dir path, kept for the P4-02 tests. Production collects the patch with
+   * Worktree.collectPatch() (repo-relative paths, protected-path check, reproducibility proof).
+   * TODO(P5-02): remove this method when the pipeline calls Worktree directly.
+   */
   async collectPatch(): Promise<Patch> {
     // Fail closed before any git process starts: the agent tree may not carry git config.
     await assertNoGitMetadata(this.appDir);
     const ctx = await createSafeGitContext(this.gitDir, this.appDir);
     try {
       const git = (args: string[]): Promise<string> => runSafeGit(this.runner, ctx, args);
-      const base = this.input.baseCommit;
+      // HEAD of the trusted git dir is the commit whose root tree is the app tree at baseCommit.
+      const base = 'HEAD';
       await git(['add', '-A']);
       const diff = await git([
         'diff',
@@ -143,7 +149,7 @@ class DockerSandbox implements SandboxHandle {
       const names = await git(['diff', '--cached', '--name-only', '-z', '--no-renames', base]);
       const files = names.split('\0').filter((f) => f.length > 0);
       const parsed = Patch.safeParse({
-        baseCommit: base,
+        baseCommit: this.input.baseCommit,
         diff,
         files,
         sha256: createHash('sha256').update(diff, 'utf8').digest('hex'),
@@ -286,7 +292,7 @@ export function createDockerSpawn(
   dockerEnv: Readonly<Record<string, string>>,
   inner: SpawnFn = hostSpawn,
 ): SpawnFn {
-  return ({ command, args, sandbox, request }) => {
+  return markSandboxSpawn(({ command, args, sandbox, request }) => {
     if (!sandbox.id.startsWith(SANDBOX_NAME_PREFIX) || !/^[a-z0-9-]+$/.test(sandbox.id))
       throw new SandboxError('invalid_name', 'sandbox id is not a Lathe container name');
     return inner({
@@ -296,5 +302,5 @@ export function createDockerSpawn(
       sandbox,
       request,
     });
-  };
+  });
 }
