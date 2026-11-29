@@ -55,3 +55,5 @@ Decision:
 
 Results: `vitest run services/factory-engine/src/pipeline` 96 passed (4 files), `typecheck` exit 0, eslint exit 0, prettier --check clean.
 Remaining: the real verifier provider must implement `killAll` and `harnessSha256` honestly; the fake does not prove that the kill works.
+
+The real verifier provider must implement killAll, harnessSha256 and policySha256 from the base commit.

@@ -3,6 +3,7 @@ import {
   type GateResult,
   type Patch,
   type VerificationReport,
+  VERIFY_REPORT_STDOUT_PREFIX,
 } from '@lathe/shared-contracts';
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
@@ -89,13 +90,16 @@ function report(failAt?: number, over: Partial<VerificationReport> = {}): Verifi
   } as VerificationReport;
 }
 type Exec = VerifyExecResult & { reportFile?: string | null };
-const out = (r: unknown, exitCode: number): Exec => ({
-  exitCode,
-  stdout: '',
-  stderr: '',
-  timedOut: false,
-  reportFile: typeof r === 'string' ? r : JSON.stringify(r),
-});
+const out = (r: unknown, exitCode: number): Exec => {
+  const text = typeof r === 'string' ? r : JSON.stringify(r);
+  return {
+    exitCode,
+    stdout: `log line\n${VERIFY_REPORT_STDOUT_PREFIX}${text}\n`,
+    stderr: '',
+    timedOut: false,
+    reportFile: text,
+  };
+};
 
 function setup(opts: {
   exec: () => Exec | Promise<Exec>;
@@ -106,6 +110,8 @@ function setup(opts: {
   killFails?: boolean;
   providerHarness?: string;
   rewriteAfterExec?: string;
+  forgeFileAfterExit?: string;
+  providerPolicy?: string;
 }) {
   const runs = new MemoryRunStore([
     { runId: RUN, state: 'VERIFYING', repairAttempts: opts.attempts ?? 0 },
@@ -152,12 +158,16 @@ function setup(opts: {
             return opts.killFails ? Promise.reject(new Error('kill')) : Promise.resolve();
           },
           harnessSha256: () => Promise.resolve(opts.providerHarness ?? HARNESS),
+          policySha256: () => Promise.resolve(opts.providerPolicy ?? POLICY),
           readFile: (path) => {
             reads.push(path);
             events.push('read');
             // A surviving background process rewrites the report; killAll prevents it.
             if (opts.rewriteAfterExec !== undefined && !events.includes('kill'))
               return Promise.resolve(opts.rewriteAfterExec);
+            // A forger that survives (or races) the kill rewrites the file after lathe-verify exited.
+            if (opts.forgeFileAfterExit !== undefined)
+              return Promise.resolve(opts.forgeFileAfterExit);
             return Promise.resolve(reportText);
           },
         };
@@ -237,6 +247,37 @@ describe('runVerifyStep', () => {
     expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'passed' });
   });
 
+  it('background forger rewrites the file after exit, stdout is real -> verification_error', async () => {
+    const t = setup({
+      exec: () => out(report(), 0),
+      forgeFileAfterExit: JSON.stringify(report(undefined, { resultHash: 'f'.repeat(64) })),
+    });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+    expect(await stateOf(t.runs)).toBeUndefined();
+    expect((await t.evidence.list(RUN)).some((e) => e.kind === 'verify_result')).toBe(false);
+  });
+  it('forger also writes a second report line to stdout -> verification_error', async () => {
+    const t = setup({
+      exec: () => {
+        const real = out(report(), 0);
+        const forged = JSON.stringify(report(undefined, { resultHash: 'f'.repeat(64) }));
+        return { ...real, stdout: `${real.stdout}${VERIFY_REPORT_STDOUT_PREFIX}${forged}\n` };
+      },
+    });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+    expect(await stateOf(t.runs)).toBeUndefined();
+  });
+  it('no report line on stdout -> verification_error', async () => {
+    const t = setup({
+      exec: () => ({ ...out(report(), 0), stdout: 'only logs\n' }),
+    });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+    expect(await stateOf(t.runs)).toBeUndefined();
+  });
+  it('provider policy hash differs from the report -> verification_error', async () => {
+    const t = setup({ exec: () => out(report(), 0), providerPolicy: 'e'.repeat(64) });
+    expect(await runVerifyStep(t.deps, RUN)).toMatchObject({ outcome: 'error' });
+  });
   it('verifier spec has no egress, no secrets, no Kiro', () => {
     const s = verifierSandboxSpec({ image: `lathe/sandbox@sha256:${'b'.repeat(64)}` });
     expect(s.purpose).toBe('verifier');
@@ -297,7 +338,7 @@ describe('runVerifyStep', () => {
     const t = setup({
       exec: () => ({
         exitCode: 0,
-        stdout: JSON.stringify(report()),
+        stdout: `${VERIFY_REPORT_STDOUT_PREFIX}${JSON.stringify(report())}\n`,
         stderr: '',
         timedOut: false,
         reportFile: null,

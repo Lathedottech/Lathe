@@ -2,6 +2,7 @@ import {
   Patch,
   SandboxSpec,
   VERIFY_EXIT_CODES,
+  VERIFY_REPORT_STDOUT_PREFIX,
   VerificationReport,
   VerifyRequest,
   type OverallStatus,
@@ -54,8 +55,8 @@ export interface VerifierHandle extends SandboxHandle {
   readFile(path: string): Promise<string | null>;
   /** SHA-256 of the harness tree the provider checked out of harnessRef, computed outside the verifier's gates. */
   harnessSha256(): Promise<string>;
-  /** Same for the policy files. Optional: when absent the report's value is unchecked (known gap). */
-  policySha256?(): Promise<string>;
+  /** Same for the policy files, from the same trusted checkout. */
+  policySha256(): Promise<string>;
 }
 
 export interface VerifierSandboxContext extends SandboxCreateInput {
@@ -183,6 +184,15 @@ export function verifyArgv(request: VerifyRequest, patchFile: string): string[] 
   ];
 }
 
+function parseReport(text: string): VerificationReport | null {
+  try {
+    const parsed = VerificationReport.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Only a well-formed report whose status agrees with the exit code and inputs counts. */
 function judge(
   result: VerifyExecResult,
@@ -194,16 +204,17 @@ function judge(
   const byExit = STATUS_BY_EXIT[result.exitCode];
   if (byExit === undefined)
     return { ok: false, detail: `unexpected exit code ${String(result.exitCode)}` };
+  const lines = result.stdout
+    .split(/\r?\n/)
+    .filter((l) => l.startsWith(VERIFY_REPORT_STDOUT_PREFIX));
+  if (lines.length !== 1) return { ok: false, detail: 'stdout must carry exactly one report line' };
   if (reportText === null) return { ok: false, detail: 'report file is missing' };
-  let json: unknown;
-  try {
-    json = JSON.parse(reportText);
-  } catch {
-    return { ok: false, detail: 'report file is not JSON' };
-  }
-  const parsed = VerificationReport.safeParse(json);
-  if (!parsed.success) return { ok: false, detail: 'report failed schema validation' };
-  const report = parsed.data;
+  const fromStdout = parseReport(lines[0]?.slice(VERIFY_REPORT_STDOUT_PREFIX.length) ?? '');
+  const fromFile = parseReport(reportText);
+  if (!fromStdout || !fromFile) return { ok: false, detail: 'report is not valid JSON or schema' };
+  if (canonicalJson(fromStdout) !== canonicalJson(fromFile))
+    return { ok: false, detail: 'stdout report and report file differ' };
+  const report = fromStdout;
   if (report.overall !== byExit)
     return { ok: false, detail: 'exit code and report status disagree' };
   if (report.app !== expected.app || report.commit !== expected.commit)
@@ -288,7 +299,7 @@ export async function runVerifyStep(
   let sandbox: VerifierHandle | undefined;
   let result: VerifyExecResult;
   let reportText: string | null;
-  let trusted: { harnessSha256: string; policySha256: string | null };
+  let trusted: { harnessSha256: string; policySha256: string };
   try {
     sandbox = await deps.sandboxes.create(verifierSandboxSpec(deps.sandboxConfig), {
       targetApp: spec.targetApp,
@@ -307,7 +318,7 @@ export async function runVerifyStep(
     await sandbox.killAll();
     trusted = {
       harnessSha256: await sandbox.harnessSha256(),
-      policySha256: sandbox.policySha256 ? await sandbox.policySha256() : null,
+      policySha256: await sandbox.policySha256(),
     };
     // Only read the report if the process exited normally; judge() rejects the rest.
     reportText =
@@ -332,7 +343,7 @@ export async function runVerifyStep(
   const { report } = judged;
   if (report.harnessSha256 !== trusted.harnessSha256)
     return error('report harness hash differs from the provider hash');
-  if (trusted.policySha256 !== null && report.policySha256 !== trusted.policySha256)
+  if (report.policySha256 !== trusted.policySha256)
     return error('report policy hash differs from the provider hash');
   const binding = bindingHash({
     commit: report.commit,
