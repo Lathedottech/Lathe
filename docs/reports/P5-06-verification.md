@@ -30,7 +30,8 @@ P5-06: table-driven adversarial suite. A fake `KiroAdapter` and fake sandboxes p
 ## 6. Remaining issues
 - `.skip`, `.only` and similar are not detected by the Engine, only by the harness gate. Within the kb the Engine path check allows adding test files, by design.
 - Note: a `..` path in the declared `files` list is rejected by `Patch` schema (reason `build_agent_error`), a `..` only in the diff header gives `protected_path`. Both fail the run.
-- `services/factory-engine/tsconfig.json` does not include `test/`, so test files are not typechecked by the package script (owner: backend).
+- Resolved in the PR 50 fix: `services/factory-engine/tsconfig.json` now includes `test/`; package typecheck exit 0.
+- PR 50 fix: the test-integrity attacks are also run through the real harness gates in `packages/verification-harness/src/gates/self-certification.test.ts` (9 patches; fixtures in `self-certification.fixtures.ts`). Each fails with its rule (removed-test, skip, focus, fails, lint-disable) and the test command is never started. `@ts-expect-error` is a static-gate rule, the rest are tests-gate rules. Run: `pnpm exec vitest run packages/verification-harness/src/gates/self-certification.test.ts services/factory-engine/test/adversarial` gives 2 files, 54 passed. No attack escaped.
 
 ## 7. Dependencies or blockers
 Stacked on #45 (P5-04, b543856). No blockers.

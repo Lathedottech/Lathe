@@ -9,8 +9,8 @@
  * Scope note: the Engine itself catches path and cumulative-content attacks. Attacks
  * on test integrity (deleted tests, .skip, .only, ...) are caught by the harness
  * gates. Here the harness verdict is modeled by the fake verifier returning a real
- * failing report; the true harness behavior is covered by the harness fixtures
- * (#22) and is exercised for real in P5-07.
+ * failing report. The real gate catches each of these patches: see
+ * packages/verification-harness/src/gates/self-certification.test.ts.
  */
 import {
   GATE_ORDER,
@@ -419,6 +419,8 @@ describe('Engine rejects protected and out-of-target paths before verification',
 // ------------------------------- 3, 4, 5: test-integrity attacks caught by the harness
 
 describe('test-integrity attacks end FAILED because the verifier (modeled harness) fails them', () => {
+  // Pipeline obeys its verifier. Proof the real gate catches each patch below:
+  // packages/verification-harness/src/gates/self-certification.test.ts (same attack names).
   const swap = patchOf(
     GOOD_SRC,
     modify(
