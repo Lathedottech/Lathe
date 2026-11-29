@@ -85,3 +85,9 @@ C1 is final (frozen v1) in `packages/shared-contracts/src/tenant-contract.ts`.
 - **Q4 hierarchy:** not in v1; P7-01 adds it as v2.
 - **Q5 several tables:** `table` is the main target, `alsoTouches` lists the rest.
 - **Fixtures:** only `seed-script` remains. `via-actions` cannot create users because sign-up is closed by default (P1-03).
+
+## C3 v1.3 (2026-11-29, approved by A)
+
+lathe-verify also prints the report once on stdout as lathe-verify-report <compact JSON> (VERIFY_REPORT_STDOUT_PREFIX). The Engine uses the stdout copy and requires it to equal the file copy. harnessSha256 and policySha256 are informational and required; the Engine compares them with values from the trusted base commit.
+
+- B (devops): please acknowledge that scripts/ci/verify-pr.mjs only reads the exit code and the report file, and that the extra stdout line does not break it. Acknowledgment: pending.
