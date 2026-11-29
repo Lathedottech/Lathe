@@ -8,6 +8,12 @@ export interface GateContext {
   readonly faultInjection: FaultInjectionRecord | null;
   /** The agent patch as `git diff` text (the sandbox's canonical patch), or null when none was given. */
   readonly patch: string | null;
+  /**
+   * Number of tests the base commit's run executed for this app. Supplied by the Engine from a
+   * trusted run of the base commit. Absent or null means unavailable, and the gate falls back to
+   * the policy `minTests` floor for the app.
+   */
+  readonly baselineTests?: number | null;
 }
 
 /** A gate's own verdict. `not_run` is set by the runner, never by a gate. */
