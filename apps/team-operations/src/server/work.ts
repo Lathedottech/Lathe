@@ -9,7 +9,7 @@ import {
   memberships,
   type ScopedActionContext,
 } from '@lathe/application-foundation';
-import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { authz } from './authz';
 import { projects, tasks, teams, TASK_STATUSES, type TaskRow } from './schema';
@@ -384,6 +384,98 @@ export const deleteTask = defineScopedAction(authz, {
     return { id: current.id };
   },
   resourceId: (r) => r.id,
+});
+
+// ---- overview (P7-04) ---------------------------------------------------------------
+
+export interface TaskCounts {
+  readonly todo: number;
+  readonly doing: number;
+  readonly done: number;
+}
+
+export interface OverviewProject extends Project {
+  /** `null` when the caller may read the project but not list its tasks. */
+  readonly tasks: TaskCounts | null;
+}
+
+export interface OverviewTeam extends Team {
+  readonly projects: readonly OverviewProject[];
+}
+
+/**
+ * Teams and projects the caller may read, with task counts per state (task P7-04).
+ * Visibility uses the same checks as `listTeams` (`teams.read` on the team), `getTeam`
+ * (`projects.read` on team and project) and `listTasks` (`tasks.list` on the project),
+ * so an explicit deny or a missing grant hides a project here too. A page action, not an
+ * HTTP route.
+ */
+export const workOverview = defineAction(authz, {
+  permission: 'scopes.read',
+  resourceType: 'team',
+  input: z.strictObject({}),
+  handler: async (ctx): Promise<OverviewTeam[]> => {
+    const teamRows = await ctx.tx
+      .select()
+      .from(teams)
+      .where(eq(teams.orgId, ctx.orgId))
+      .orderBy(asc(teams.name))
+      .limit(200);
+    const projectRows = await ctx.tx
+      .select()
+      .from(projects)
+      .where(eq(projects.orgId, ctx.orgId))
+      .orderBy(asc(projects.name));
+
+    const visibleTeams: { team: (typeof teamRows)[number]; projects: Project[] }[] = [];
+    const countable = new Set<string>();
+    for (const t of teamRows) {
+      const sc = await loadScopeContextInTx(ctx.tx, ctx.orgId, ctx.membership, [t.id]);
+      if (!canInScope(authz, sc, 'teams.read')) continue;
+      const list: Project[] = [];
+      for (const p of projectRows) {
+        if (p.teamId !== t.id) continue;
+        const psc = await loadScopeContextInTx(ctx.tx, ctx.orgId, ctx.membership, [t.id, p.id]);
+        if (!canInScope(authz, psc, 'projects.read')) continue;
+        if (canInScope(authz, psc, 'tasks.list')) countable.add(p.id);
+        list.push({
+          id: p.id,
+          teamId: p.teamId,
+          name: p.name,
+          createdAt: p.createdAt.toISOString(),
+        });
+      }
+      visibleTeams.push({ team: t, projects: list });
+    }
+
+    const counts = new Map<string, { todo: number; doing: number; done: number }>();
+    if (countable.size > 0) {
+      const rows = await ctx.tx
+        .select({
+          projectId: tasks.projectId,
+          status: tasks.status,
+          n: sql<number>`count(*)::int`,
+        })
+        .from(tasks)
+        .where(and(eq(tasks.orgId, ctx.orgId), inArray(tasks.projectId, [...countable])))
+        .groupBy(tasks.projectId, tasks.status);
+      for (const r of rows) {
+        const c = counts.get(r.projectId) ?? { todo: 0, doing: 0, done: 0 };
+        c[r.status] = r.n;
+        counts.set(r.projectId, c);
+      }
+    }
+
+    return visibleTeams.map(({ team, projects: list }) => ({
+      id: team.id,
+      name: team.name,
+      createdAt: team.createdAt.toISOString(),
+      projects: list.map((p) => ({
+        ...p,
+        tasks: countable.has(p.id) ? (counts.get(p.id) ?? { todo: 0, doing: 0, done: 0 }) : null,
+      })),
+    }));
+  },
 });
 
 // ---- scope administration (P7-01) ---------------------------------------------------
