@@ -13,6 +13,7 @@ import {
   FAULT_LABEL,
   GATE_ORDER,
   Patch,
+  VERIFY_REPORT_STDOUT_PREFIX,
   type GateResult,
   type SandboxHandle,
   type VerificationReport,
@@ -101,6 +102,7 @@ function fakePorts() {
               ruleId: 'tenant/read',
               message: `org B read an org A row via ${FILE}`,
               severity: 'critical',
+              path: FILE,
             },
           ],
           artifacts: [],
@@ -161,11 +163,14 @@ function fakePorts() {
           collectPatch: () => Promise.reject(new Error('not for a verifier')),
           destroy: () => Promise.resolve(),
           startEphemeralPostgres: () => Promise.resolve(),
+          killAll: () => Promise.resolve(),
+          harnessSha256: () => Promise.resolve(HARNESS),
+          policySha256: () => Promise.resolve(POLICY),
           exec: (argv) => {
             report = reportFor(argv);
             return Promise.resolve({
               exitCode: leak ? 1 : 0,
-              stdout: '',
+              stdout: `${VERIFY_REPORT_STDOUT_PREFIX}${JSON.stringify(report)}\n`,
               stderr: '',
               timedOut: false,
             });

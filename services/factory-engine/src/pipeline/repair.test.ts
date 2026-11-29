@@ -1,6 +1,7 @@
 import {
   GATE_ORDER,
   VERIFY_EXIT_CODES,
+  VERIFY_REPORT_STDOUT_PREFIX,
   type GateResult,
   type KiroAdapter,
   type KiroSession,
@@ -209,12 +210,15 @@ function setup(opts: {
             collectPatch: () => Promise.reject(new Error('not for verifier')),
             destroy: () => Promise.resolve(),
             startEphemeralPostgres: () => Promise.resolve(),
+            killAll: () => Promise.resolve(),
+            harnessSha256: () => Promise.resolve('c'.repeat(64)),
+            policySha256: () => Promise.resolve('d'.repeat(64)),
             exec: () => {
               const message = opts.verifyScript(verifies++);
               text = JSON.stringify(report(message, opts.finding ?? {}));
               return Promise.resolve({
                 exitCode: message === null ? VERIFY_EXIT_CODES.passed : VERIFY_EXIT_CODES.failed,
-                stdout: '',
+                stdout: `${VERIFY_REPORT_STDOUT_PREFIX}${text}\n`,
                 stderr: 'HARNESS_MARKER harness source',
                 timedOut: false,
               });

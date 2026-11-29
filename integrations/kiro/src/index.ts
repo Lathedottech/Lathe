@@ -10,16 +10,19 @@ export {
   type PermissionDecision,
   type PermissionPolicy,
 } from './permission-policy.js';
+export {
   ALLOWED_ENV_NAMES,
   buildSandboxRunArgs,
   type SandboxRunContext,
 } from './sandbox/docker-args.js';
+export {
   assertNoGitMetadata,
   createSafeGitContext,
   runSafeGit,
   safeGitPrefix,
   type SafeGitContext,
 } from './sandbox/git-safe.js';
+export {
   DockerSandboxRunner,
   assertSafeBindSource,
   createDockerSpawn,
@@ -29,6 +32,7 @@ export {
   type CommandRunner,
   type DockerSandboxOptions,
 } from './sandbox/docker-sandbox.js';
+export {
   KIRO_EGRESS_HOSTS,
   buildProxyFilter,
   buildProxyRunArgs,
@@ -36,6 +40,7 @@ export {
   isHostAllowed,
 } from './sandbox/egress-proxy.js';
 export { SandboxError, type SandboxErrorCode } from './sandbox/errors.js';
+export {
   hostSpawn,
   type AcpProcess,
   type ExitInfo,
@@ -44,6 +49,7 @@ export { SandboxError, type SandboxErrorCode } from './sandbox/errors.js';
 } from './process.js';
 export { AgentConfig, installAgent, loadAgentConfig } from './agents/index.js';
 export { FakeAcpServer, type FakeScript, type FakeStep } from './testing/fake-acp-server.js';
+export {
   FOUNDATION_PATH,
   PROTECTED_PREFIXES,
   Worktree,
@@ -54,6 +60,7 @@ export { FakeAcpServer, type FakeScript, type FakeStep } from './testing/fake-ac
   type ReproducibleResult,
   type WorktreeOptions,
 } from './sandbox/worktree.js';
+export {
   worktreeSandboxResolvers,
   type WorktreeSandboxResolvers,
 } from './sandbox/worktree-sandbox.js';
