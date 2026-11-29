@@ -8,12 +8,21 @@
     "fs_write": {
       "allowedPaths": ["/workspace/app/**"],
       "deniedPaths": [
-        "**/*.test.ts",
-        "**/*.spec.ts",
+        "**/*.test.*",
+        "**/*.spec.*",
+        "**/test/**",
+        "**/tests/**",
         "**/__tests__/**",
+        "**/__mocks__/**",
+        "**/fixtures/**",
         "**/e2e/**",
         "**/vitest*.config.*",
-        "**/playwright*.config.*"
+        "**/vite.config.*",
+        "**/jest.config.*",
+        "**/playwright*.config.*",
+        "**/tsconfig*.json",
+        "**/eslint.config.*",
+        "**/package.json"
       ]
     },
     "fs_read": {

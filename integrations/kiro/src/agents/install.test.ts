@@ -81,6 +81,31 @@ describe('agent configs', () => {
     expect(w(builder, 'apps/x/src/foo.test.ts')).toBe(true);
     expect(w(builder, 'apps/x/src/foo.ts')).toBe(true);
   });
+  it.each([
+    'apps/x/src/foo.test.ts',
+    'apps/x/src/foo.test.tsx',
+    'apps/x/src/foo.spec.js',
+    'apps/x/src/foo.spec.mjs',
+    'apps/x/src/foo.test.cts',
+    'apps/x/test/a.ts',
+    'apps/x/tests/a.ts',
+    'apps/x/src/__tests__/a.ts',
+    'apps/x/src/__mocks__/a.ts',
+    'apps/x/src/fixtures/a.json',
+    'apps/x/e2e/a.ts',
+    'vitest.config.ts',
+    'apps/x/vite.config.mts',
+    'apps/x/jest.config.cjs',
+    'playwright.config.ts',
+    'apps/x/tsconfig.build.json',
+    'eslint.config.mjs',
+    'apps/x/package.json',
+  ])('repair denies writing %s', async (p) => {
+    expect(canWritePath(await loadAgentConfig('repair'), `/workspace/app/${p}`)).toBe(false);
+  });
+  it.each(['apps/x/src/foo.ts', 'apps/x/src/foo.tsx'])('repair may write %s', async (p) => {
+    expect(canWritePath(await loadAgentConfig('repair'), `/workspace/app/${p}`)).toBe(true);
+  });
   it('refuses a repair config that drops a test deny', async () => {
     const base = JSON.parse(
       await readFile(join(DEFAULT_AGENTS_DIR, 'repair.json'), 'utf8'),
