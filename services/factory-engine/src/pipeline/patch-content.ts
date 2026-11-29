@@ -8,8 +8,10 @@ import { isWithinPath } from '../domain/spec.js';
  * compared with the same file section of the new one:
  *  - file not listed in the new task's plan paths: the section must be
  *    byte-identical (the task may not alter it at all);
- *  - file listed: every added line of the previous section must still be an
- *    added line of the new section (multiset), so earlier hunks are not dropped.
+ *  - file listed: each run of consecutive added lines of the previous
+ *    section must reappear as a contiguous run in the new section's added lines,
+ *    runs in the same order (a multiset would let repeated blank or brace lines
+ *    hide a dropped block).
  * A file missing from the new patch is a violation in both cases.
  * Limit: a listed task that rewrites a previous added line differently is
  * reported as a violation (fail closed).
@@ -24,11 +26,14 @@ interface Hunk {
   readonly start: number;
   readonly end: number;
   readonly added: string[];
+  /** Runs of consecutive added lines inside this hunk. */
+  readonly runs: string[][];
 }
 interface Section {
   readonly raw: string;
   readonly added: string[];
   readonly hunks: Hunk[];
+  readonly runs: string[][];
 }
 
 function sectionPath(header: string): string | null {
@@ -48,21 +53,38 @@ function splitSections(diff: string): Map<string, Section> | null {
     if (!current) return;
     if (current.lines[current.lines.length - 1] === '') current.lines.pop();
     let hunk: Hunk | undefined;
-    const added: string[] = [];
+    let run: string[] | undefined;
     const hunks: Hunk[] = [];
+    const runs: string[][] = [];
+    let sectionRun: string[] | undefined;
     for (const l of current.lines) {
       if (l.startsWith('@@ ')) {
         const m = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(l);
         const start = Number(m?.[1] ?? 0);
         const count = m?.[2] === undefined ? 1 : Number(m[2]);
-        hunk = { start, end: start + Math.max(count, 1) - 1, added: [] };
+        hunk = { start, end: start + Math.max(count, 1) - 1, added: [], runs: [] };
         hunks.push(hunk);
+        run = undefined;
+        sectionRun = undefined;
       } else if (hunk && l.startsWith('+')) {
-        added.push(l.slice(1));
+        if (!run) {
+          run = [];
+          hunk.runs.push(run);
+        }
+        if (!sectionRun) {
+          sectionRun = [];
+          runs.push(sectionRun);
+        }
+        run.push(l.slice(1));
+        sectionRun.push(l.slice(1));
         hunk.added.push(l.slice(1));
+      } else {
+        run = undefined;
+        sectionRun = undefined;
       }
     }
-    out.set(current.path, { raw: current.lines.join('\n'), added, hunks });
+    const added = runs.flat();
+    out.set(current.path, { raw: current.lines.join('\n'), added, hunks, runs });
   };
   for (const line of lines) {
     if (line.startsWith('diff --git ')) {
@@ -75,6 +97,13 @@ function splitSections(diff: string): Map<string, Section> | null {
   }
   flush();
   return out;
+}
+
+function findRun(hay: readonly string[], run: readonly string[], from: number): number {
+  for (let i = from; i + run.length <= hay.length; i++) {
+    if (run.every((l, j) => hay[i + j] === l)) return i;
+  }
+  return -1;
 }
 
 /** Violations where `next` does not preserve `previous`. Null when a diff cannot be read. */
@@ -98,15 +127,14 @@ export function checkCumulativeContent(
       if (after.raw !== before.raw) violations.push({ path, rule: 'changed_unlisted_file' });
       continue;
     }
-    const remaining = new Map<string, number>();
-    for (const l of after.added) remaining.set(l, (remaining.get(l) ?? 0) + 1);
-    for (const l of before.added) {
-      const n = remaining.get(l) ?? 0;
-      if (n === 0) {
+    let cursor = 0;
+    for (const run of before.runs) {
+      const at = findRun(after.added, run, cursor);
+      if (at < 0) {
         violations.push({ path, rule: 'dropped_added_lines' });
         break;
       }
-      remaining.set(l, n - 1);
+      cursor = at + run.length;
     }
   }
   return violations;
@@ -123,7 +151,7 @@ export type FailureLocations = ReadonlyMap<string, 'whole' | readonly number[]>;
  * Repair-patch content check (P5-04). Same as checkCumulativeContent with no
  * listed paths, except for files the failure names (exact normalized path):
  *  - named with line numbers: earlier hunks whose new-file range does NOT contain
- *    a reported line must survive (added-line multiset); overlapping hunks may
+ *    a reported line must survive (ordered contiguous runs, as in checkCumulativeContent); overlapping hunks may
  *    change;
  *  - named without a line: the whole file is treated as named, so its earlier
  *    hunks may change (the gate gave no finer location);
@@ -152,20 +180,19 @@ export function checkRepairContent(
         ? []
         : before.hunks
             .filter((h) => !named.some((n) => n >= h.start && n <= h.end))
-            .flatMap((h) => h.added);
+            .flatMap((h) => h.runs);
     if (!after) {
       if (required.length > 0) violations.push({ path, rule: 'dropped_file' });
       continue;
     }
-    const remaining = new Map<string, number>();
-    for (const l of after.added) remaining.set(l, (remaining.get(l) ?? 0) + 1);
-    for (const l of required) {
-      const n = remaining.get(l) ?? 0;
-      if (n === 0) {
+    let cursor = 0;
+    for (const run of required) {
+      const at = findRun(after.added, run, cursor);
+      if (at < 0) {
         violations.push({ path, rule: 'dropped_added_lines' });
         break;
       }
-      remaining.set(l, n - 1);
+      cursor = at + run.length;
     }
   }
   return violations;
