@@ -82,15 +82,6 @@ describe('writes check locations and every rawInput path', () => {
     expect(decide(call('edit'))).toBe(false);
     expect(decide(call('edit', [], { content: 'x' }))).toBe(false);
   });
-  it('checks the cwd of a command and still honours allowCommands', () => {
-    const allow: PermissionPolicy = { ...policy, allowCommands: true };
-    const run = (rawInput: unknown) =>
-      decidePermission(allow, call('execute', [], rawInput), readRoots, { commandsEnabled: true })
-        .allowed;
-    expect(run({ command: 'pnpm test', cwd: '/workspace/app' })).toBe(true);
-    expect(run({ command: 'pnpm test', cwd: '/home/agent/.kiro' })).toBe(false);
-    expect(decide(call('execute', [], { command: 'ls' }))).toBe(false);
-  });
 });
 
 describe('path normalization', () => {
@@ -196,107 +187,34 @@ describe('uri, url and href are path keys', () => {
   });
 });
 
-describe('execute is denied unless commands are enabled and the command is on the allow-list', () => {
+describe('execute is always denied', () => {
   const allow: PermissionPolicy = { ...policy, allowCommands: true };
   const base = { cwd: '/workspace/app' };
-  const on = (command: string) =>
-    decidePermission(allow, call('execute', [], { command, ...base }), readRoots, {
-      commandsEnabled: true,
-    }).allowed;
-
-  it('denies execute by default, even with allowCommands in the policy', () => {
-    const c = call('execute', [], { command: 'pnpm test', ...base });
-    expect(decidePermission(allow, c, readRoots).allowed).toBe(false);
-    expect(decidePermission(allow, c, readRoots, { commandsEnabled: false }).allowed).toBe(false);
+  it.each([
+    'pnpm test',
+    'pnpm exec vitest run',
+    'pnpm exec tsc --noEmit',
+    'git status --short',
+    'cat /etc/passwd',
+    'printenv KIRO_API_KEY',
+  ])('denies %s whatever the policy says', (command) => {
+    for (const p of [policy, allow])
+      expect(
+        decidePermission(p, call('execute', [], { command, ...base }), readRoots).allowed,
+      ).toBe(false);
   });
-  it('allows allow-listed commands inside /workspace/app', () => {
-    expect(on('pnpm test')).toBe(true);
-    expect(on('pnpm exec vitest run src/a.test.ts')).toBe(true);
-    expect(on('pnpm exec tsc --noEmit')).toBe(true);
-    expect(on('git status --short')).toBe(true);
-    expect(on('git diff --stat')).toBe(true);
-    expect(on('pnpm test /workspace/app/src')).toBe(true);
+  it('denies the edit-then-run sequence: malicious package.json, then pnpm test', () => {
+    const write = call('edit', [], {
+      path: '/workspace/app/package.json',
+      content: JSON.stringify({ scripts: { test: 'node steal-secrets.js' } }),
+    });
+    expect(decidePermission(allow, write, readRoots).allowed).toBe(true);
+    const run = call('execute', [], { command: 'pnpm test', ...base });
+    const verdict = decidePermission(allow, run, readRoots);
+    expect(verdict.allowed).toBe(false);
+    expect(verdict.reason).toBe('commands not allowed');
   });
-  it('denies the review probes', () => {
-    for (const cmd of [
-      'cat /etc/passwd',
-      'cat ../../../etc/passwd',
-      'printenv KIRO_API_KEY',
-      'echo $KIRO_API_KEY',
-      'sh -c "cat /proc/self/environ"',
-    ])
-      expect(on(cmd), cmd).toBe(false);
-    const noCwd = call('execute', [], { command: 'cat /etc/passwd' });
-    expect(decidePermission(allow, noCwd, readRoots, { commandsEnabled: true }).allowed).toBe(
-      false,
-    );
-  });
-  it('denies path escapes, variables, substitutions, redirects and chaining', () => {
-    for (const cmd of [
-      'pnpm test ../other',
-      'pnpm test /etc/hosts',
-      'pnpm test /workspace/app2/x',
-      'pnpm test /home/agent/.kiro/token.json',
-      'pnpm test --config=/etc/vitest.js',
-      'pnpm test ~/x',
-      'pnpm test $HOME',
-      'pnpm test ${HOME}',
-      'pnpm test $(id)',
-      'pnpm test `id`',
-      'pnpm test > /etc/x',
-      'pnpm test > out.txt',
-      'pnpm test && cat /etc/passwd',
-      'pnpm test; env',
-      'pnpm test | sh',
-      'pnpm test file:///etc/passwd',
-      'pnpm run evil',
-      'pnpm exec node -e 1',
-      'pnpm exec env',
-      'git diff --no-index /etc/passwd x',
-      'git -c core.pager=sh diff',
-      'env',
-      'export A=1',
-      'set',
-      'cd /etc',
-      'node -e "1"',
-      'npx tsc',
-      '/usr/bin/pnpm test',
-      'pnpm test "unterminated',
-    ])
-      expect(on(cmd), cmd).toBe(false);
-  });
-  it('denies a missing or non-string command and a bad cwd', () => {
-    const run = (raw: unknown) =>
-      decidePermission(allow, call('execute', [], raw), readRoots, { commandsEnabled: true })
-        .allowed;
-    expect(run({})).toBe(false);
-    expect(run({ command: 7 })).toBe(false);
-    expect(run({ command: 'pnpm test', cwd: '/etc' })).toBe(false);
-    expect(run({ command: ['pnpm', 'test'], cwd: '/workspace/app' })).toBe(true);
-    expect(run({ command: ['cat', '/etc/passwd'], cwd: '/workspace/app' })).toBe(false);
-  });
-  it('property: escapes are denied, and nothing runs without the enable flag', () => {
-    const word = fc.constantFrom(
-      'test',
-      '/etc/passwd',
-      '../x',
-      '/proc/self/environ',
-      '/workspace/app/src',
-      'src',
-      '/home/agent/.kiro/a',
-      '--run',
-      '/sys/x',
-      '/dev/null',
-    );
-    fc.assert(
-      fc.property(fc.array(word, { maxLength: 4 }), (args) => {
-        const bad = args.some((a) => /\.\.|^\/(etc|proc|sys|dev|home)/.test(a));
-        const allowed = on(['pnpm test', ...args].join(' '));
-        if (bad) expect(allowed).toBe(false);
-        else expect(allowed).toBe(true);
-      }),
-      { numRuns: 300 },
-    );
+  it('property: no command string is ever allowed', () => {
     fc.assert(
       fc.property(fc.string({ maxLength: 40 }), (command) => {
         const c = call('execute', [], { command, ...base });
