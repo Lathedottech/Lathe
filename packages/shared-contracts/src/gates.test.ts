@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { GATE_ORDER, VERIFY_EXIT_CODES, VerificationReport } from './index.js';
+import {
+  GATE_ORDER,
+  VERIFY_EXIT_CODES,
+  VERIFY_REPORT_STDOUT_PREFIX,
+  VerificationReport,
+} from './index.js';
 import type { GateResult, GateStatus } from './index.js';
 import { GIT_SHA, LATER, NOW, SHA256, at } from './test-fixtures.js';
 
@@ -117,5 +122,15 @@ describe('C3 VerificationReport', () => {
         report(isolationFails, 'failed', { name: 'drop-tenant-filter', label: 'agent bug' }),
       ).success,
     ).toBe(false);
+  });
+});
+
+describe('VERIFY_REPORT_STDOUT_PREFIX', () => {
+  it('ends with a space and the stripped line parses as a report', () => {
+    expect(VERIFY_REPORT_STDOUT_PREFIX.endsWith(' ')).toBe(true);
+    const line = VERIFY_REPORT_STDOUT_PREFIX + JSON.stringify(report(allPassed, 'passed'));
+    expect(line.startsWith(VERIFY_REPORT_STDOUT_PREFIX)).toBe(true);
+    const json = JSON.parse(line.slice(VERIFY_REPORT_STDOUT_PREFIX.length)) as unknown;
+    expect(VerificationReport.safeParse(json).success).toBe(true);
   });
 });
