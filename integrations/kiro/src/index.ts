@@ -47,6 +47,7 @@ export {
   type SpawnContext,
   type SpawnFn,
 } from './process.js';
+export { AgentConfig, installAgent, loadAgentConfig } from './agents/index.js';
 export {
   FOUNDATION_PATH,
   PROTECTED_PREFIXES,
