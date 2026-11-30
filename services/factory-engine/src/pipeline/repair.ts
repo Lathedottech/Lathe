@@ -28,6 +28,7 @@ import {
   type BuildSandboxProvider,
   type PatchStore,
 } from './build.js';
+import { isRepairDeniedPath, touchedPaths } from './repair-denied.js';
 import { checkRepairContent, type FailureLocations } from './patch-content.js';
 import type { SpecSource } from './plan.js';
 import { runVerifyStep, type PatchSource, type VerifyStepDeps } from './verify.js';
@@ -390,6 +391,20 @@ export async function runRepairStep(
       detail: 'hash or base commit mismatch',
     });
     return fail('repair_patch_invalid');
+  }
+  // Tests and test/build config are off limits to a repair, whatever the findings name.
+  const denied = touchedPaths(patch.diff, patch.files).filter(isRepairDeniedPath);
+  if (denied.length > 0) {
+    await deps.evidence.append(runId, 'repair_result', {
+      attempt,
+      outcome: 'protected_path',
+      violations: denied.slice(0, 50).map((p) => ({
+        path: redactString(p).slice(0, 300),
+        rule: 'repair_denied_path',
+      })),
+      violationCount: denied.length,
+    });
+    return fail('protected_path');
   }
   // Earlier build hunks must survive, except hunks at lines a gate finding reports (structured path/line only).
   const dropped = checkRepairContent(stored.data.diff, patch.diff, failureLocations(gates));
