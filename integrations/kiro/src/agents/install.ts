@@ -7,32 +7,13 @@
 import { copyFile, mkdir, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentProfile } from '@lathe/shared-contracts';
+import { AgentProfile, REPAIR_DENIED_WRITE_GLOBS } from '@lathe/shared-contracts';
 import { z } from 'zod';
 
 export const AGENT_TOOLS = ['fs_read', 'fs_write'] as const;
 const Tool = z.enum(AGENT_TOOLS);
 const READ_PATHS = ['/workspace/app/**', '/workspace/application-foundation/**'] as const;
 const WRITE_PATHS = ['/workspace/app/**'] as const;
-
-/** The repair agent fixes code, so it may not edit tests, fixtures, test or build configuration, or package.json (scripts decide what tests run). Relies on the Kiro CLI honoring deniedPaths; listed for security review. */
-export const REPAIR_DENIED_WRITE_GLOBS = [
-  '**/*.test.*',
-  '**/*.spec.*',
-  '**/test/**',
-  '**/tests/**',
-  '**/__tests__/**',
-  '**/__mocks__/**',
-  '**/fixtures/**',
-  '**/e2e/**',
-  '**/vitest*.config.*',
-  '**/vite.config.*',
-  '**/jest.config.*',
-  '**/playwright*.config.*',
-  '**/tsconfig*.json',
-  '**/eslint.config.*',
-  '**/package.json',
-] as const;
 
 const AllowedPaths = (allowed: readonly string[]) =>
   z.strictObject({

@@ -448,6 +448,35 @@ describe('runRepairLoop', () => {
     });
     expect(await runRepairLoop(t.deps, RUN)).toBe('passed');
   });
+  it('a repair editing the named failing test file to expect(true) is protected_path', async () => {
+    const test = KB + 'a.test.ts';
+    const before = patchFrom(hunks(test, [[2, 'expect(read(b)).toBe(404)']]), [test]);
+    const weak = patchFrom(hunks(test, [[2, 'expect(true).toBe(true)']]), [test]);
+    const t = setup({
+      verifyScript: (n) => (n === 0 ? 'org B read org A row' : null),
+      initial: before,
+      repairPatch: weak,
+      finding: { path: test },
+    });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('failed');
+    expect(t.saved).toHaveLength(0);
+    const e = (await t.evidence.list(RUN)).find((v) => v.kind === 'repair_result');
+    expect((e?.payload as { outcome: string }).outcome).toBe('protected_path');
+  });
+  it('a repair patch to vitest.config.ts is protected_path', async () => {
+    const cfg = 'apps/support-desk/vitest.config.ts';
+    const t = setup({
+      verifyScript: (n) => (n === 0 ? 'org B read org A row' : null),
+      repairPatch: patchFrom(hunks(cfg, [[1, 'export default {}']]), [cfg]),
+    });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('failed');
+    const e = (await t.evidence.list(RUN)).find((v) => v.kind === 'repair_result');
+    expect((e?.payload as { outcome: string }).outcome).toBe('protected_path');
+  });
+  it('a normal source fix still passes the denied-path check', async () => {
+    const t = setup({ verifyScript: (n) => (n === 0 ? 'org B read org A row' : null) });
+    expect(await runRepairLoop(t.deps, RUN)).toBe('passed');
+  });
   it('exhausted attempts end FAILED with reason repair_exhausted', async () => {
     const words = ['alpha', 'bravo', 'charlie', 'delta', 'echo'];
     const t = setup({ verifyScript: (n) => `failure kind ${words[n] ?? 'zulu'}` });
