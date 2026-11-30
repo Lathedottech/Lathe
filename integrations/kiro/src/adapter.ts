@@ -649,6 +649,11 @@ export class AcpKiroAdapter implements KiroAdapter {
         cause: parsed.error,
       });
     const request = parsed.data;
+    if (request.permissionPolicy?.allowCommands)
+      throw new KiroAdapterError(
+        'invalid_request',
+        'agent sessions may not run commands (allowCommands must be false)',
+      );
 
     const env: Record<string, string> = {};
     // A secret enters the child only when the sandbox spec declares it (C2 secretEnv).

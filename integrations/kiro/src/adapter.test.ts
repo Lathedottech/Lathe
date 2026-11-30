@@ -355,14 +355,42 @@ describe('permission requests', () => {
     await session.close();
   });
 
-  it('allows commands only when the policy says so', async () => {
+  it('refuses a session that asks for allowCommands', async () => {
+    const adapter = new AcpKiroAdapter({ spawn: new FakeAcpServer().asSpawn() });
+    const over = {
+      permissionPolicy: { allowWritesUnder: ['/workspace/app'], allowCommands: true },
+    };
+    await expect(adapter.start(request(over), sandbox)).rejects.toMatchObject({
+      code: 'invalid_request',
+    });
+  });
+  it('denies pnpm test after the agent wrote a package.json', async () => {
     const { server, session } = await open(
-      { promptSteps: [{ do: 'permission', toolCall: { toolCallId: 'c', kind: 'execute' } }] },
+      {
+        promptSteps: [
+          editCall('/workspace/app/package.json'),
+          {
+            do: 'permission',
+            toolCall: { toolCallId: 'c', kind: 'execute', rawInput: { command: 'pnpm test' } },
+          },
+        ],
+      },
       {},
-      { permissionPolicy: { allowWritesUnder: ['/workspace/app'], allowCommands: true } },
+      { permissionPolicy: { allowWritesUnder: ['/workspace/app'], allowCommands: false } },
     );
     await session.prompt('go');
     expect(reply(server, 0)).toEqual({ outcome: 'selected', optionId: 'allow_once' });
+    expect(reply(server, 1)).not.toEqual({ outcome: 'selected', optionId: 'allow_once' });
+    await session.close();
+  });
+  it('rejects execute under allowCommands without a command', async () => {
+    const { server, session } = await open(
+      { promptSteps: [{ do: 'permission', toolCall: { toolCallId: 'c', kind: 'execute' } }] },
+      {},
+      { permissionPolicy: { allowWritesUnder: ['/workspace/app'], allowCommands: false } },
+    );
+    await session.prompt('go');
+    expect(reply(server, 0)).not.toEqual({ outcome: 'selected', optionId: 'allow_once' });
     await session.close();
   });
 
