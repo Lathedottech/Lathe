@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import { ActionError, type ActionErrorCode } from '@lathe/application-foundation';
 import {
+  ORG_INDEPENDENT_PERMISSIONS,
   ROUTES,
   RunEvent,
   RunEventsQuery,
@@ -11,7 +12,8 @@ import {
 } from '@lathe/shared-contracts';
 import { z } from 'zod';
 import { engineAuthz } from './authz.js';
-import type { Executor, RouteContext, RouteDefinition } from './executor.js';
+import { redactString } from '../evidence/index.js';
+import type { Executor, RouteContext, RouteDefinition, UserRouteContext } from './executor.js';
 import { toPageQuery } from './pagination.js';
 import { toSpec, type EngineApiStore } from './store.js';
 import { RunStateError } from '../orchestrator/errors.js';
@@ -180,7 +182,10 @@ export function buildApiServer(deps: ApiDeps): ApiServer {
     const permission = (options.config as { permission?: unknown } | undefined)?.permission;
     if (
       typeof permission !== 'string' ||
-      !(engineAuthz.permissions as readonly string[]).includes(permission)
+      !(
+        (engineAuthz.permissions as readonly string[]).includes(permission) ||
+        (ORG_INDEPENDENT_PERMISSIONS as readonly string[]).includes(permission)
+      )
     ) {
       throw new Error(
         `route ${String(options.method)} ${options.url} declares no valid permission`,
@@ -252,6 +257,38 @@ export function buildApiServer(deps: ApiDeps): ApiServer {
         }
         if (respond) return respond(result.value, request, reply);
         return reply.status(impl.successStatus ?? 200).send(result.value);
+      },
+    });
+  }
+
+  /** A `session.*` route: needs a signed-in user, no active org. Same wiring, same checks. */
+  function registerUserRoute<T>(
+    name: RouteName,
+    resourceType: string,
+    handler: (ctx: UserRouteContext, input: Input) => Promise<T>,
+  ): void {
+    const def = ROUTES[name];
+    const run = deps.executor.registerUser({
+      name,
+      permission: def.permission,
+      resourceType,
+      input: inputSchema(name),
+      handler: (ctx, input) => handler(ctx, input as Input),
+    });
+    app.route({
+      method: def.method,
+      url: fastifyPath(def.path),
+      config: { permission: def.permission },
+      handler: async (request, reply) => {
+        const result = await run({
+          headers: toHeaders(request),
+          input: { params: request.params, query: request.query, body: request.body },
+          requestId: request.id,
+        });
+        if (!result.ok) {
+          return sendError(reply, request.id, refine(result.code, result.message), result.message);
+        }
+        return reply.status(200).send(result.value);
       },
     });
   }
@@ -426,6 +463,80 @@ export function buildApiServer(deps: ApiDeps): ApiServer {
         approverId: ctx.userId,
       });
     },
+  });
+
+  // --- Reads for the run screens (P3-05). Every one is org scoped by the store. ---
+  async function me(ctx: UserRouteContext, activeOrgId: string | null) {
+    const [profile, mine] = await Promise.all([ctx.profile(), ctx.memberships()]);
+    const active = activeOrgId === null ? undefined : mine.find((m) => m.orgId === activeOrgId);
+    // An active org without a membership is not trusted: no permissions, no active org.
+    const role = active?.role;
+    return {
+      user: { id: ctx.userId, name: profile.name, email: profile.email },
+      memberships: mine.map((m) => ({
+        membershipId: m.membershipId,
+        orgId: m.orgId,
+        orgName: m.orgName,
+        role: m.role,
+      })),
+      activeOrgId: active ? active.orgId : null,
+      permissions: role === undefined ? [] : [...engineAuthz.permissionsOf(role)],
+    };
+  }
+  registerUserRoute('getMe', 'session', (ctx) => me(ctx, ctx.activeOrgId));
+  registerUserRoute('setActiveOrg', 'membership', async (ctx, i) => {
+    const body = i.body as { membershipId: string };
+    id(body.membershipId);
+    const orgId = await ctx.setActiveOrg(body.membershipId);
+    return me(ctx, orgId);
+  });
+  register({
+    name: 'getOverview',
+    resourceType: 'overview',
+    handler: (ctx) => store.getOverview(ctx),
+  });
+  register({
+    name: 'listEvidence',
+    resourceType: 'evidence',
+    handler: async (ctx, i) => {
+      const page = orNotFound(
+        await store.listEvidence(ctx, id(param(i, 'runId')), toPageQuery(i.query)),
+      );
+      return {
+        items: page.items.map((e) => ({ ...e, summary: redactString(e.summary) })),
+        nextCursor: page.nextCursor,
+      };
+    },
+  });
+  register({
+    name: 'getPatch',
+    resourceType: 'patch',
+    handler: async (ctx, i) => {
+      const runId = id(param(i, 'runId'));
+      const raw = param(i, 'attempt');
+      if (!/^[0-3]$/.test(raw)) throw new ActionError('not_found', 'not found');
+      const patch = orNotFound(await store.getPatch(ctx, runId, Number(raw)));
+      // The diff is agent output: redacted before it leaves the Engine. `sha256` stays the hash
+      // of the stored canonical patch, which is what the verification report is bound to.
+      return { runId, attempt: Number(raw), patch: { ...patch, diff: redactString(patch.diff) } };
+    },
+  });
+  register({
+    name: 'listVerificationReports',
+    resourceType: 'verification',
+    handler: async (ctx, i) =>
+      orNotFound(await store.listVerificationReports(ctx, id(param(i, 'runId')))),
+  });
+  register({
+    name: 'getDelivery',
+    resourceType: 'delivery',
+    handler: async (ctx, i) =>
+      orNotFound(await store.getDelivery(ctx, id(param(i, 'runId')))).delivery,
+  });
+  register({
+    name: 'listAgents',
+    resourceType: 'agent',
+    handler: (ctx) => store.listAgentProfiles(ctx),
   });
 
   // Server-Sent Events. The action authenticates, authorizes and checks the run's

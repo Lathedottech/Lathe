@@ -1,14 +1,20 @@
 import { and, eq } from 'drizzle-orm';
 import {
+  ActionError,
   defineAction,
+  defineUserAction,
   getPrincipal,
+  listMyMemberships,
   memberships,
   parseOrgId,
+  setActiveOrg,
+  users,
   withTenant,
   type Action,
   type ActionDeps,
   type ActionResult,
   type Authz,
+  type UserPermission,
 } from '@lathe/application-foundation';
 import type { z } from 'zod';
 
@@ -28,6 +34,35 @@ export interface RouteDefinition<S extends z.ZodType, T> {
   readonly resourceType: string;
   readonly input: S;
   readonly handler: (ctx: RouteContext, input: z.output<S>) => Promise<T>;
+}
+
+/** What a user-level handler (no active org needed) may rely on. Derived from the session. */
+export interface UserRouteContext {
+  readonly userId: string;
+  /** The session's active org, or 
+ull. */
+  readonly activeOrgId: string | null;
+  profile(): Promise<{ readonly name: string; readonly email: string }>;
+  /** The caller's own memberships only. */
+  memberships(): Promise<
+    readonly {
+      readonly membershipId: string;
+      readonly orgId: string;
+      readonly orgName: string;
+      readonly role: string;
+    }[]
+  >;
+  /** Throws ActionError('not_found') for a membership that is not the caller's. Returns the new active org. */
+  setActiveOrg(membershipId: string): Promise<string>;
+}
+
+export interface UserRouteDefinition<S extends z.ZodType, T> {
+  readonly name: string;
+  /** session.read or session.update. */
+  readonly permission: string;
+  readonly resourceType: string;
+  readonly input: S;
+  readonly handler: (ctx: UserRouteContext, input: z.output<S>) => Promise<T>;
 }
 
 /** Identity a long-lived response was authorized for. */
@@ -51,6 +86,11 @@ export interface Executor {
   /** Called once per route at startup. Throws if the permission is not declared. */
   register<S extends z.ZodType, T>(
     definition: RouteDefinition<S, T>,
+  ): (request: ExecutorRequest) => Promise<ActionResult<T>>;
+  /** Like 
+egister, for routes that need a signed-in user but no active org (session.*). */
+  registerUser<S extends z.ZodType, T>(
+    definition: UserRouteDefinition<S, T>,
   ): (request: ExecutorRequest) => Promise<ActionResult<T>>;
   /**
    * Re-checks that the session still exists and the same user is still a member of the
@@ -79,6 +119,35 @@ export function createFoundationExecutor(deps: ActionDeps, authz: Authz): Execut
         // Cannot be verified: deny.
         return false;
       }
+    },
+    registerUser<S extends z.ZodType, T>(definition: UserRouteDefinition<S, T>) {
+      const action: Action<T> = defineUserAction({
+        permission: definition.permission as UserPermission,
+        action: definition.name,
+        resourceType: definition.resourceType,
+        input: definition.input,
+        handler: (ctx, input) =>
+          definition.handler(
+            {
+              userId: ctx.principal.userId,
+              activeOrgId: ctx.principal.activeOrgId,
+              async profile() {
+                const [row] = await ctx.db
+                  .select({ name: users.name, email: users.email })
+                  .from(users)
+                  .where(eq(users.id, ctx.principal.userId));
+                if (!row) throw new ActionError('unauthenticated', 'sign in required');
+                return row;
+              },
+              memberships: () => listMyMemberships({ db: ctx.db }, ctx.caller),
+              async setActiveOrg(membershipId) {
+                return (await setActiveOrg({ db: ctx.db }, ctx.caller, { membershipId })).orgId;
+              },
+            },
+            input,
+          ),
+      });
+      return (request) => action(deps, request);
     },
     register<S extends z.ZodType, T>(definition: RouteDefinition<S, T>) {
       const action: Action<T> = defineAction(authz, {

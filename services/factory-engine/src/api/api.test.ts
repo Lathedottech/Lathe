@@ -76,7 +76,9 @@ describe('deny by default', () => {
       expect(c4.get(`${route.method} ${route.url}`), `${route.method} ${route.url}`).toBe(
         route.permission,
       );
-      expect(engineAuthz.permissions).toContain(route.permission);
+      if (!route.permission.startsWith('session.')) {
+        expect(engineAuthz.permissions).toContain(route.permission);
+      }
     }
   });
 
@@ -129,24 +131,15 @@ describe('deny by default', () => {
     ).toThrow(/declares no valid permission/);
   });
 
-  it('implements only routes that exist in C4, and lists the ones not implemented yet', () => {
+  it('implements every route of C4 and nothing else', () => {
     const { routes } = setup();
     const implemented = new Set(routes.map((r) => `${r.method} ${r.url}`));
     const missing = (Object.keys(ROUTES) as RouteName[])
       .filter((n) => !implemented.has(`${ROUTES[n].method} ${ROUTES[n].path}`))
       .sort();
-    expect(missing).toEqual([
-      'getDelivery',
-      'getMe',
-      'getOverview',
-      'getPatch',
-      'listAgents',
-      'listEvidence',
-      'listVerificationReports',
-      'setActiveOrg',
-    ]);
+    expect(missing).toEqual([]);
+    expect(implemented.size).toBe(Object.keys(ROUTES).length);
   });
-
   it('denies a role that lacks the permission, and audits the denial', async () => {
     const s = setup();
     const res = await s.app.inject({
