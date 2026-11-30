@@ -46,17 +46,17 @@ image, the repository or an environment variable.
 docker volume create lathe-kiro-session
 # A new volume is owned by root; the sandbox user (10001) must be able to write to it.
 docker run --rm --user 0:0 --entrypoint chown -v lathe-kiro-session:/v lathe/sandbox:p4-02 10001:10001 /v
-docker run --rm -it --user 10001:10001 -v lathe-kiro-session:/home/agent/.kiro lathe/sandbox:p4-02 kiro-cli login --use-device-flow
+docker run --rm -it --user 10001:10001 --entrypoint kiro-cli -e XDG_DATA_HOME=/home/agent/.kiro/data -v lathe-kiro-session:/home/agent/.kiro lathe/sandbox:p4-02 login --use-device-flow
 ```
 
 The P0-04 spike used `kiro-cli login --license free --use-device-flow` (`docs/spikes/kiro-acp.md`).
 Add `--license free` if the command asks for a license. Check the result:
 
 ```powershell
-docker run --rm --user 10001:10001 -v lathe-kiro-session:/home/agent/.kiro lathe/sandbox:p4-02 kiro-cli whoami
+docker run --rm --user 10001:10001 --entrypoint kiro-cli -e XDG_DATA_HOME=/home/agent/.kiro/data -v lathe-kiro-session:/home/agent/.kiro lathe/sandbox:p4-02 whoami
 ```
 
-The image entrypoint is `sleep infinity`, so the command after the image name replaces it. The login runs without `--read-only` on purpose: only the volume must persist.
+The image entrypoint is `sleep`, so `--entrypoint kiro-cli` is required. `XDG_DATA_HOME` must be the same value the agent sandboxes use (the Engine sets it), or the login is not found. Login done Nov 30 by A (shows `Logged in with Builder ID`). The login runs without `--read-only` on purpose: only the volume must persist.
 
 ## 3. Start the Engine
 

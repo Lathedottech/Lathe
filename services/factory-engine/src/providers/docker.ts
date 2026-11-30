@@ -187,6 +187,22 @@ export class DockerClient {
       failures.push(`network ls: ${(cause as Error).name}`);
     }
     for (const n of networks) await attempt(['network', 'rm', n]);
+    let volumes: string[] = [];
+    try {
+      const out = await this.must([
+        'volume',
+        'ls',
+        '-q',
+        '--filter',
+        `label=${LABEL_RUN}=${runId}`,
+        '--filter',
+        `label=${LABEL_ROLE}=${role}`,
+      ]);
+      volumes = out.split(/\r?\n/).filter((l) => l.length > 0);
+    } catch (cause) {
+      failures.push(`volume ls: ${(cause as Error).name}`);
+    }
+    for (const v of volumes) await attempt(['volume', 'rm', '-f', v]);
     if (failures.length > 0)
       throw new ProviderError('cleanup_incomplete', `cleanup incomplete: ${failures.join('; ')}`);
   }

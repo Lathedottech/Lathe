@@ -252,8 +252,11 @@ describe('real agent sandbox', () => {
 });
 
 describe('real verifier sandbox', () => {
-  it('exports the base commit, takes the harness from it, applies the patch and mounts the tree', async () => {
-    const docker = new FakeDocker({ realOthers: true });
+  it('exports the base commit as the image build context, keeps the patch out of it and applies it in the container', async () => {
+    const docker = new FakeDocker({
+      realOthers: true,
+      respond: (args) => (args[0] === 'image' ? { code: 1 } : undefined),
+    });
     const ports = buildPorts(env(), later, docker);
     const patch: Patch = {
       baseCommit: base as never,
@@ -285,15 +288,18 @@ describe('real verifier sandbox', () => {
     expect(joined).toContain('lathe.role=verifier');
     expect(joined).toContain('--network lathe-vnet-');
     expect(joined).not.toMatch(/kiro|--network none|HTTPS_PROXY|docker\.sock/i);
-    const tree = sourceOf(mountOf(run, '/workspace'));
+    expect(joined).toContain('type=volume,source=lathe-vw-');
+    const build = docker.dockerCalls.find((c) => c[0] === 'build') ?? [];
+    const tree = build.at(-1) ?? '';
+    expect(docker.dockerCalls.some((c) => c.includes('git') && c.includes('apply'))).toBe(true);
     expect(path.relative(repo, tree).startsWith('..')).toBe(true);
     // Harness from the BASE commit even though HEAD (`later`) changed it.
     expect(await readFile(path.join(tree, 'packages/verification-harness/src/a.ts'), 'utf8')).toBe(
       'export const h = "v1";\n',
     );
-    expect(await readFile(path.join(tree, 'apps/support-desk/src/b.ts'), 'utf8')).toBe(
-      'export const b = 2;\n',
-    );
+    // The patch is not in the build context; it is a bind-mounted file applied inside the container.
+    expect(existsSync(path.join(tree, 'apps/support-desk/src/b.ts'))).toBe(false);
+    expect(joined).toContain('target=/tmp/lathe-agent.patch,readonly');
     expect(existsSync(path.join(tree, '.git'))).toBe(false);
     const expected = await trustedHashes(tree);
     expect(await verifier.harnessSha256()).toBe(expected.harnessSha256);
@@ -302,8 +308,11 @@ describe('real verifier sandbox', () => {
     expect(existsSync(path.dirname(tree))).toBe(false);
   }, 60_000);
 
-  it('refuses a patch that does not apply and leaves nothing behind', async () => {
-    const docker = new FakeDocker({ realOthers: true });
+  it('refuses a patch that does not apply in the container and leaves nothing behind', async () => {
+    const docker = new FakeDocker({
+      realOthers: true,
+      respond: (args) => (args.includes('apply') ? { code: 1, stderr: 'no' } : undefined),
+    });
     const ports = buildPorts(env(), base, docker);
     const bad: Patch = {
       baseCommit: base as never,
@@ -329,6 +338,6 @@ describe('real verifier sandbox', () => {
         patchFile: '/tmp/lathe-agent.patch',
       }),
     ).rejects.toMatchObject({ code: 'unsafe_state' });
-    expect(docker.dockerCalls.some((c) => c[0] === 'run')).toBe(false);
+    expect(docker.dockerCalls.some((c) => c[0] === 'ps')).toBe(true);
   }, 60_000);
 });

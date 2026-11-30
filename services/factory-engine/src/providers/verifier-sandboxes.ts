@@ -35,8 +35,9 @@ export interface VerifierSandboxDeps {
   ) => string[];
   /** Exports the tree of a commit into an empty directory (`createTreeExporter`). */
   readonly exportTree: (commit: string, dir: string) => Promise<void>;
-  /** Applies the patch file to the exported tree (`createPatchApplier`). */
-  readonly applyPatch: (tree: string, patchFile: string) => Promise<void>;
+  /** Dockerfile of the per-commit verifier image (`verifier.Dockerfile`). Build context is the export. */
+  readonly verifierDockerfile: string;
+  readonly buildTimeoutMs?: number;
   /** Removes a directory tree, with the Windows fallback of P4-03 (`removeDir`). */
   readonly removeDir: (dir: string) => Promise<void>;
   readonly postgresImage: string;
@@ -51,6 +52,8 @@ export interface VerifierSandboxDeps {
   readonly readyAttempts?: number;
 }
 
+const VERIFIER_IMAGE = /^lathe\/verifier:[a-f0-9]{12}$/;
+const VOLUME_NAME = /^lathe-vw-[a-z0-9]{6,32}$/;
 const HOST_PATH = /^(\/|[A-Za-z]:[\\/])[^,"'\r\n\0=]*$/;
 const CONTAINER_FILE = /^\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 /**
@@ -82,6 +85,10 @@ export function verifierRunArgs(
     patchHostFile: string;
     patchContainerFile: string;
     runId: string;
+    /** Per-commit verifier image tag (lathe/verifier:<sha>). Replaces the spec's image. */
+    image: string;
+    /** Per-run docker volume that receives a copy of the image's /workspace (with node_modules). */
+    workVolume: string;
   },
 ): string[] {
   const { spec } = input;
@@ -111,6 +118,16 @@ export function verifierRunArgs(
   if (entry < 0) throw new ProviderError('unsafe_state', 'unexpected verifier run args');
   const args = [...base];
   args[net + 1] = input.network;
+  if (!VERIFIER_IMAGE.test(input.image) || !VOLUME_NAME.test(input.workVolume))
+    throw new ProviderError('invalid_input', 'invalid verifier image or volume name');
+  // The tree is not mounted: /workspace is a fresh volume copied from the image (no network needed).
+  const mountAt = args.findIndex(
+    (a, i) => args[i - 1] === '--mount' && a.endsWith(`target=${VERIFIER_WORKTREE}`),
+  );
+  if (mountAt < 0) throw new ProviderError('unsafe_state', 'unexpected verifier run args');
+  args[mountAt] = `type=volume,source=${input.workVolume},target=${VERIFIER_WORKTREE}`;
+  // The builder ends with: --entrypoint sleep <image> infinity.
+  args[entry + 2] = input.image;
   args.splice(
     entry,
     0,
@@ -185,6 +202,37 @@ export function createVerifierSandboxProvider(
     deps.sleep ?? ((ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms)));
   const attempts = deps.readyAttempts ?? 30;
 
+  const imageBuilds = new Map<string, Promise<string>>();
+  /** Builds lathe/verifier:<sha12> from the export of the base commit once, then reuses it. */
+  function ensureVerifierImage(commit: string, context: string): Promise<string> {
+    if (!/^[a-f0-9]{40}$/.test(commit)) throw new ProviderError('invalid_input', 'invalid commit');
+    const tag = `lathe/verifier:${commit.slice(0, 12)}`;
+    let pending = imageBuilds.get(tag);
+    if (pending === undefined) {
+      pending = (async (): Promise<string> => {
+        const have = await docker.run(['image', 'inspect', tag, '--format', '{{.Id}}']);
+        if (have.code === 0) return tag;
+        await docker.must(
+          [
+            'build',
+            '-f',
+            deps.verifierDockerfile,
+            '-t',
+            tag,
+            '--label',
+            `lathe.base=${commit}`,
+            context,
+          ],
+          { timeoutMs: deps.buildTimeoutMs ?? 1_800_000 },
+        );
+        return tag;
+      })();
+      pending.catch(() => imageBuilds.delete(tag));
+      imageBuilds.set(tag, pending);
+    }
+    return pending;
+  }
+
   async function create(
     specInput: SandboxSpec,
     context: VerifierSandboxContext,
@@ -196,6 +244,7 @@ export function createVerifierSandboxProvider(
       container: `lathe-vfy-${id}`,
       postgres: `lathe-pg-${id}`,
       network: `lathe-vnet-${id}`,
+      volume: `lathe-vw-${id}`,
     };
     const root = deps.tempRoot ?? tmpdir();
     const rel = path.relative(path.resolve(deps.repoDir), path.resolve(root));
@@ -208,6 +257,23 @@ export function createVerifierSandboxProvider(
     const dbUrl = `postgres://postgres:${dbPassword}@${POSTGRES_ALIAS}:5432/${POSTGRES_DB}`;
     let hashes: { harnessSha256: string; policySha256: string } | undefined;
     let killed = false;
+    let image = '';
+    const execIn = (
+      argv: readonly string[],
+      timeoutMs: number,
+      withDb: boolean,
+    ): Promise<{ code: number | null; stdout: string; stderr: string }> =>
+      docker.run(
+        [
+          'exec',
+          '--workdir',
+          VERIFIER_WORKTREE,
+          ...(withDb ? ['-e', 'DATABASE_URL'] : []),
+          names.container,
+          ...argv,
+        ],
+        { timeoutMs, ...(withDb ? { extraEnv: { DATABASE_URL: dbUrl } } : {}) },
+      );
 
     const cleanup = async (): Promise<void> => {
       const failures: unknown[] = [];
@@ -232,12 +298,15 @@ export function createVerifierSandboxProvider(
       // and the hashes are taken before it, outside the verifier and before any container exists.
       await deps.exportTree(context.harnessRef, tree);
       hashes = await trustedHashes(tree);
-      if (context.patch.diff.trim().length > 0) {
-        await writeFile(patchHostFile, context.patch.diff, 'utf8');
-        await deps.applyPatch(tree, patchHostFile);
-      } else {
-        await writeFile(patchHostFile, '', 'utf8');
-      }
+      // The image is built from the unpatched export; the patch never reaches the build context.
+      image = await ensureVerifierImage(context.harnessRef, tree);
+      await writeFile(patchHostFile, context.patch.diff, 'utf8');
+      await docker.must([
+        'volume',
+        'create',
+        ...labelArgs(context.runId, 'verifier'),
+        names.volume,
+      ]);
       await docker.must([
         'network',
         'create',
@@ -256,30 +325,28 @@ export function createVerifierSandboxProvider(
           patchHostFile,
           patchContainerFile: context.patchFile,
           runId: context.runId,
+          image,
+          workVolume: names.volume,
         }),
       );
+      if (context.patch.diff.trim().length > 0) {
+        // Applied inside the container, on the volume copy of the base tree. No .git needed.
+        const applied = await execIn(
+          ['git', 'apply', '--binary', '--whitespace=nowarn', context.patchFile],
+          120_000,
+          false,
+        );
+        if (applied.code !== 0)
+          throw new ProviderError(
+            'unsafe_state',
+            'the agent patch does not apply to the base tree',
+          );
+      }
     } catch (error) {
       await cleanup().catch(() => undefined); // the original error wins
       throw error;
     }
     const trusted = hashes;
-
-    const execIn = (
-      argv: readonly string[],
-      timeoutMs: number,
-      withDb: boolean,
-    ): Promise<{ code: number | null; stdout: string; stderr: string }> =>
-      docker.run(
-        [
-          'exec',
-          '--workdir',
-          VERIFIER_WORKTREE,
-          ...(withDb ? ['-e', 'DATABASE_URL'] : []),
-          names.container,
-          ...argv,
-        ],
-        { timeoutMs, ...(withDb ? { extraEnv: { DATABASE_URL: dbUrl } } : {}) },
-      );
 
     let destroyed: Promise<void> | undefined;
     return {

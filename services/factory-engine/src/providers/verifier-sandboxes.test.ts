@@ -80,11 +80,7 @@ async function harness(
       exported.push({ commit, dir });
       await writeTree(dir);
     },
-    applyPatch: async (tree) => {
-      events.push('apply-patch');
-      // A patch that edited the harness must not change the trusted hash.
-      await writeFile(path.join(tree, 'packages/verification-harness/src/a.ts'), 'tampered\n');
-    },
+    verifierDockerfile: '/repo/integrations/kiro/sandbox-image/verifier.Dockerfile',
     removeDir: async (dir) => {
       removed.push(dir);
       await rm(dir, { recursive: true, force: true });
@@ -191,7 +187,11 @@ describe('verifier sandbox argv', () => {
     expect(joined).not.toContain('--privileged');
     const mounts = run.filter((_, i) => run[i - 1] === '--mount');
     expect(mounts).toHaveLength(2);
-    expect(mounts[0]).toMatch(/^type=bind,source=.+,target=\/workspace$/);
+    expect(mounts[0]).toBe('type=volume,source=lathe-vw-abc123def456,target=/workspace');
+    expect(joined).toContain(`lathe/verifier:${COMMIT.slice(0, 12)} infinity`);
+    expect(joined).not.toContain(IMAGE);
+    expect(joined).toContain('--tmpfs /tmp:rw');
+    expect(joined).not.toMatch(/--network none|--privileged/);
     expect(mounts[1]).toMatch(
       /^type=bind,source=.+agent\.patch,target=\/tmp\/lathe-agent\.patch,readonly$/,
     );
@@ -199,7 +199,7 @@ describe('verifier sandbox argv', () => {
     for (const m of mounts) expect(m).not.toContain('lathe-vtest-repo');
   });
 
-  it('hashes the harness and policy from the base-commit export, before the patch is applied', async () => {
+  it('hashes the harness and policy from the base-commit export', async () => {
     const h = await harness();
     const handle = await create(h);
     const reference = await tempRoot();
@@ -207,12 +207,6 @@ describe('verifier sandbox argv', () => {
     const expected = await trustedHashes(reference);
     expect(await handle.harnessSha256()).toBe(expected.harnessSha256);
     expect(await handle.policySha256()).toBe(expected.policySha256);
-    // The patch tampered with the harness in the mounted tree; the hashes did not follow.
-    const tree = h.exported[0]?.dir ?? '';
-    expect(await readFile(path.join(tree, 'packages/verification-harness/src/a.ts'), 'utf8')).toBe(
-      'tampered\n',
-    );
-    expect(h.events.indexOf('apply-patch')).toBeGreaterThanOrEqual(0);
   });
 
   it('maps lathe-verify to the harness in the tree and passes the database URL by name only', async () => {
@@ -336,13 +330,46 @@ describe('cleanup', () => {
     expect(h.docker.dockerCalls.some((c) => c[0] === 'ps')).toBe(true);
   });
 
-  it('cleans up when the patch does not apply', async () => {
-    const h = await harness(undefined, {
-      applyPatch: () => Promise.reject(new ProviderError('unsafe_state', 'does not apply')),
-    });
+  it('applies the patch inside the container and cleans up when it does not apply', async () => {
+    const h = await harness((args) =>
+      args.includes('apply') ? { code: 1, stderr: 'x' } : undefined,
+    );
     await expect(create(h)).rejects.toMatchObject({ code: 'unsafe_state' });
+    expect(h.docker.dockerCalls.some((c) => c.includes('git') && c.includes('apply'))).toBe(true);
     expect(h.removed).toHaveLength(1);
-    expect(h.docker.dockerCalls.some((c) => c[0] === 'run')).toBe(false);
+  });
+  it('builds the per-commit image once from the export and reuses it', async () => {
+    let present = false;
+    const h = await harness((args) => {
+      if (args[0] === 'image') return { code: present ? 0 : 1 };
+      if (args[0] === 'build') present = true;
+      return undefined;
+    });
+    const provider = createVerifierSandboxProvider(h.deps, () => Promise.resolve([]));
+    const input = {
+      targetApp: 'support-desk',
+      baseCommit: COMMIT as never,
+      harnessRef: COMMIT as never,
+      runId: RUN_ID,
+      patch,
+      patchFile: PATCH_FILE,
+    };
+    const spec = verifierSandboxSpec({ image: IMAGE });
+    await provider.create(spec, input);
+    await provider.create(spec, input);
+    const builds = h.docker.dockerCalls.filter((c) => c[0] === 'build');
+    expect(builds).toHaveLength(1);
+    const b = builds[0] ?? [];
+    expect(b).toContain(`lathe/verifier:${COMMIT.slice(0, 12)}`);
+    expect(b).toContain(`lathe.base=${COMMIT}`);
+    expect(b[b.indexOf('-f') + 1]).toMatch(/verifier\.Dockerfile$/);
+    expect(b.at(-1)).toBe(h.exported[0]?.dir);
+    expect(h.docker.dockerCalls.filter((c) => c[0] === 'image')).toHaveLength(1);
+  });
+  it('reuses an existing image without building', async () => {
+    const h = await harness();
+    await create(h);
+    expect(h.docker.dockerCalls.some((c) => c[0] === 'build')).toBe(false);
   });
 
   it('refuses a verifier spec that carries the Kiro session', async () => {
@@ -371,7 +398,7 @@ describe('cleanup', () => {
         args: readonly string[],
         options?: { env?: Record<string, string> },
       ) =>
-        args[0] === 'exec'
+        args[0] === 'exec' && args.includes('sleep')
           ? new Promise<never>(() => undefined)
           : inner.run(command, args, options),
     };

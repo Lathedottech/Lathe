@@ -6,6 +6,7 @@
  */
 import { execFile } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -37,7 +38,6 @@ import { createEngine, type Engine, type EnginePorts } from './composition.js';
 import { createRedactingLogger } from './log.js';
 import {
   createAgentSandboxProviders,
-  createPatchApplier,
   createTreeExporter,
   createVerifierSandboxProvider,
   type AgentBackend,
@@ -176,7 +176,13 @@ export function buildPorts(
         repoDir: env.LATHE_REPO_DIR,
         hostEnv: dockerEnv,
       }),
-      applyPatch: createPatchApplier({ commands, hostEnv: dockerEnv }),
+      verifierDockerfile: path.join(
+        env.LATHE_REPO_DIR,
+        'integrations',
+        'kiro',
+        'sandbox-image',
+        'verifier.Dockerfile',
+      ),
       removeDir: (dir) => removeDir(dir, commands),
       postgresImage: env.LATHE_VERIFIER_POSTGRES_IMAGE,
       repoDir: env.LATHE_REPO_DIR,
