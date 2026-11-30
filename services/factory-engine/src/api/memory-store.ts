@@ -1,7 +1,12 @@
 import { ActionError } from '@lathe/application-foundation';
 import type {
+  AgentProfileInfo,
   Approval,
   CreateProjectRequest,
+  Delivery,
+  EvidenceEntry,
+  Overview,
+  Patch,
   CreateRunRequest,
   Plan,
   Project,
@@ -9,6 +14,7 @@ import type {
   RunEvent,
   Spec,
   SubmitSpecRequest,
+  VerificationReport,
 } from '@lathe/shared-contracts';
 import { hashContent } from '../approvals/index.js';
 import type { MemoryRunStore } from '../orchestrator/memory-run-store.js';
@@ -38,6 +44,11 @@ export class MemoryApiStore implements EngineApiStore {
   private readonly events = new Map<string, RunEvent[]>();
   private readonly deliveryHashes = new Map<string, string>();
   private readonly startedBy = new Map<string, string>();
+  private readonly evidence = new Map<string, EvidenceEntry[]>();
+  private readonly patches = new Map<string, Patch>();
+  private readonly reports = new Map<string, VerificationReport[]>();
+  private readonly deliveries = new Map<string, Delivery>();
+  private agents: AgentProfileInfo[] = [];
   readonly approvals: Array<Approval & { readonly orgId: string }> = [];
 
   constructor(private readonly options: MemoryStoreOptions) {}
@@ -57,6 +68,21 @@ export class MemoryApiStore implements EngineApiStore {
   }
   seedDeliveryHash(runId: string, sha256: string): void {
     this.deliveryHashes.set(runId, sha256);
+  }
+  seedEvidence(runId: string, entries: readonly EvidenceEntry[]): void {
+    this.evidence.set(runId, [...entries]);
+  }
+  seedPatch(runId: string, attempt: number, patch: Patch): void {
+    this.patches.set(`${runId}:${attempt}`, patch);
+  }
+  seedReports(runId: string, reports: readonly VerificationReport[]): void {
+    this.reports.set(runId, [...reports]);
+  }
+  seedDelivery(runId: string, delivery: Delivery): void {
+    this.deliveries.set(runId, delivery);
+  }
+  seedAgents(agents: readonly AgentProfileInfo[]): void {
+    this.agents = [...agents];
   }
   setSpecStatus(specId: string, status: Spec['status']): void {
     const spec = this.specs.find((s) => s.value.id === specId);
@@ -238,6 +264,66 @@ export class MemoryApiStore implements EngineApiStore {
   ): Promise<readonly RunEvent[]> {
     if (!(await this.getRun(ctx, runId))) return [];
     return (this.events.get(runId) ?? []).filter((e) => e.seq > afterSeq).slice(0, limit);
+  }
+
+  async listEvidence(
+    ctx: RouteContext,
+    runId: string,
+    query: PageQuery,
+  ): Promise<PageResult<EvidenceEntry> | null> {
+    if (!(await this.getRun(ctx, runId))) return null;
+    return paginate(this.evidence.get(runId) ?? [], query);
+  }
+
+  async getPatch(ctx: RouteContext, runId: string, attempt: number): Promise<Patch | null> {
+    if (!(await this.getRun(ctx, runId))) return null;
+    return this.patches.get(`${runId}:${attempt}`) ?? null;
+  }
+
+  async listVerificationReports(
+    ctx: RouteContext,
+    runId: string,
+  ): Promise<readonly VerificationReport[] | null> {
+    if (!(await this.getRun(ctx, runId))) return null;
+    return this.reports.get(runId) ?? [];
+  }
+
+  async getDelivery(
+    ctx: RouteContext,
+    runId: string,
+  ): Promise<{ readonly delivery: Delivery | null } | null> {
+    if (!(await this.getRun(ctx, runId))) return null;
+    return { delivery: this.deliveries.get(runId) ?? null };
+  }
+
+  async getOverview(ctx: RouteContext): Promise<Overview> {
+    const runs = this.runs
+      .filter((r) => r.orgId === ctx.orgId)
+      .map((r) => this.withLiveState(r.value));
+    const specs = this.specs.filter((s) => s.orgId === ctx.orgId && s.value.status === 'submitted');
+    const plans = this.plans.filter((p) => p.orgId === ctx.orgId && p.value.status === 'proposed');
+    let passed = 0;
+    let failed = 0;
+    for (const run of runs) {
+      for (const report of this.reports.get(run.id) ?? []) {
+        if (report.overall === 'passed') passed += 1;
+        else if (report.overall === 'failed') failed += 1;
+      }
+    }
+    return {
+      activeProjects: this.projects.filter((p) => p.orgId === ctx.orgId).length,
+      runningRuns: runs.filter((r) => ['BUILDING', 'VERIFYING', 'REPAIRING'].includes(r.state))
+        .length,
+      // Spec, plan and delivery decisions still waiting for a human.
+      pendingApprovals:
+        specs.length + plans.length + runs.filter((r) => r.state === 'AWAITING_APPROVAL').length,
+      verification: { passed, failed },
+      recentRuns: [...runs].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
+    };
+  }
+
+  async listAgentProfiles(): Promise<readonly AgentProfileInfo[]> {
+    return this.agents;
   }
 
   private withLiveState(run: Run): Run {
