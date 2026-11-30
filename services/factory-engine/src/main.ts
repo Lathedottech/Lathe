@@ -27,6 +27,7 @@ import {
 import type { KiroAdapter, SandboxHandle } from '@lathe/shared-contracts';
 import { createFoundationExecutor, engineAuthz } from './api/index.js';
 import { createEngine, type Engine, type EnginePorts } from './composition.js';
+import { createRedactingLogger } from './log.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -211,9 +212,17 @@ export async function startEngine(
     },
     buildPorts(env),
     {
-      log: (e) => {
-        console.log(JSON.stringify(e));
-      },
+      log: createRedactingLogger(
+        [
+          env.BETTER_AUTH_SECRET,
+          env.LATHE_DB_APP_PASSWORD,
+          env.LATHE_GITHUB_TOKEN,
+          source['KIRO_API_KEY'],
+        ],
+        (line) => {
+          console.log(line);
+        },
+      ),
     },
   );
   await engine.api.app.listen({ host: env.LATHE_ENGINE_HOST, port: env.LATHE_ENGINE_PORT });

@@ -4,7 +4,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { organizations, parseOrgId, withTenant, type OrgId } from '@lathe/application-foundation';
-import type { Patch } from '@lathe/shared-contracts';
+import { GATE_ORDER, type Patch } from '@lathe/shared-contracts';
 import { hashContent } from '../../approvals/index.js';
 import { sha256Hex } from '../../evidence/index.js';
 import { PgTxRunStore, transitionRun } from '../../orchestrator/index.js';
@@ -329,5 +329,156 @@ describe('PgEngineApiStore', () => {
         ),
       ),
     ).toBe('23514');
+  });
+});
+
+describe('PgApprovals (delivery)', () => {
+  it('accepts a delivery approval bound to the binding hash and refuses a different hash', async () => {
+    const { runId } = await seedRun(orgA);
+    const bindingHash = sha256Hex(`binding ${runId}`);
+    const checker = new PgApprovals(db, orgA);
+    await new PgEngineApiStore(db).recordApproval(ctx(orgA), {
+      subjectType: 'delivery',
+      subjectId: runId,
+      contentSha256: bindingHash,
+      decision: 'approved',
+      approverId: userId,
+    });
+    // The pipeline passes the binding hash itself. It must not be hashed a second time.
+    expect((await checker.check(`delivery:${runId}`, bindingHash)).ok).toBe(true);
+    const other = await checker.check(`delivery:${runId}`, sha256Hex('another binding'));
+    expect(other).toMatchObject({ ok: false, reason: 'stale' });
+  });
+});
+
+describe('PgEngineApiStore read methods', () => {
+  let api: PgEngineApiStore;
+  beforeAll(() => {
+    api = new PgEngineApiStore(db);
+  });
+  const read = <T>(org: OrgId, fn: (c: RouteContext) => Promise<T>): Promise<T> =>
+    withTenant(db, org, (tx) => fn(ctx(org, tx)));
+
+  async function appendReport(runId: string, org: OrgId, overall: 'passed' | 'failed') {
+    const log = new PgEvidenceLog(db, org, clock);
+    for (const gate of GATE_ORDER) {
+      await log.append(runId, 'verify_gate', {
+        gate,
+        status: 'passed',
+        durationMs: 5,
+        summary: `${gate} ok`,
+        findings: [],
+        findingCount: 0,
+        artifacts: [],
+      });
+    }
+    await log.append(runId, 'verify_result', {
+      overall,
+      bindingHash: sha256Hex('binding'),
+      resultHash: 'd'.repeat(64),
+      commit: 'a'.repeat(40),
+      patchSha256: sha256Hex('p'),
+      harnessSha256: 'e'.repeat(64),
+      policySha256: 'f'.repeat(64),
+      faultInjection: null,
+    });
+  }
+
+  it('lists the evidence chain with a fixed summary, pages it, and hides it from another org', async () => {
+    const { runId } = await seedRun(orgA);
+    const log = new PgEvidenceLog(db, orgA, clock);
+    await log.append(runId, 'plan_accepted', { note: 'payload is never exposed' });
+    await log.append(runId, 'build_completed', {});
+    await log.append(runId, 'fault_injected', {});
+    const first = await read(orgA, (c) => api.listEvidence(c, runId, { limit: 2 }));
+    expect(first?.items.map((e) => [e.seq, e.kind])).toEqual([
+      [0, 'agent_event'],
+      [1, 'patch'],
+    ]);
+    expect(first?.items[0]).toMatchObject({ prevSha256: null, summary: 'plan accepted' });
+    expect(first?.nextCursor).not.toBeNull();
+    const second = await read(orgA, (c) =>
+      api.listEvidence(c, runId, { limit: 2, cursor: first?.nextCursor ?? undefined }),
+    );
+    expect(second?.items.map((e) => e.kind)).toEqual(['fault_injection']);
+    expect(second?.items[0]?.prevSha256).toBe(first?.items[1]?.sha256);
+    expect(await read(orgB, (c) => api.listEvidence(c, runId, { limit: 2 }))).toBeNull();
+  });
+
+  it('returns the patch of an attempt and null for a missing attempt or another org', async () => {
+    const { runId } = await seedRun(orgA);
+    const store = new PgPatchStore(db, orgA);
+    await store.save(runId, patchFor('build diff'));
+    await store.save(runId, patchFor('repair diff'));
+    expect((await read(orgA, (c) => api.getPatch(c, runId, 0)))?.diff).toBe('build diff');
+    expect((await read(orgA, (c) => api.getPatch(c, runId, 1)))?.diff).toBe('repair diff');
+    expect(await read(orgA, (c) => api.getPatch(c, runId, 2))).toBeNull();
+    expect(await read(orgB, (c) => api.getPatch(c, runId, 0))).toBeNull();
+  });
+
+  it('rebuilds verification reports from the evidence, oldest first', async () => {
+    const { runId } = await seedRun(orgA);
+    expect(await read(orgA, (c) => api.listVerificationReports(c, runId))).toEqual([]);
+    await appendReport(runId, orgA, 'failed');
+    await appendReport(runId, orgA, 'passed');
+    const reports = await read(orgA, (c) => api.listVerificationReports(c, runId));
+    expect(reports?.map((r) => r.overall)).toEqual(['failed', 'passed']);
+    expect(reports?.[0]).toMatchObject({ app: 'support-desk', commit: 'a'.repeat(40) });
+    expect(reports?.[0]?.gates.map((g) => g.gate)).toEqual([...GATE_ORDER]);
+    expect(await read(orgB, (c) => api.listVerificationReports(c, runId))).toBeNull();
+  });
+
+  it('reads the delivery from the evidence: none, branch only, then the draft PR', async () => {
+    const { runId } = await seedRun(orgA);
+    const log = new PgEvidenceLog(db, orgA, clock);
+    expect(await read(orgA, (c) => api.getDelivery(c, runId))).toEqual({ delivery: null });
+    await log.append(runId, 'delivery_branch', { branch: `lathe/desk/${runId}` });
+    expect((await read(orgA, (c) => api.getDelivery(c, runId)))?.delivery).toMatchObject({
+      branch: `lathe/desk/${runId}`,
+      prNumber: null,
+      prUrl: null,
+      draft: true,
+    });
+    await log.append(runId, 'delivery_pr', {
+      prUrl: 'https://github.test/lathe/demo/pull/7',
+      prNumber: 7,
+      branch: `lathe/desk/${runId}`,
+      draft: true,
+      bindingHash: sha256Hex('binding'),
+    });
+    expect((await read(orgA, (c) => api.getDelivery(c, runId)))?.delivery).toMatchObject({
+      prNumber: 7,
+      prUrl: 'https://github.test/lathe/demo/pull/7',
+    });
+    expect(await read(orgB, (c) => api.getDelivery(c, runId))).toBeNull();
+  });
+
+  it('counts only the rows of its own org in the overview', async () => {
+    const orgC = parseOrgId(randomUUID());
+    await withTenant(db, orgC, (tx) =>
+      tx.insert(organizations).values({ id: orgC, name: `stores C ${orgC.slice(0, 8)}` }),
+    );
+    const empty = await read(orgC, (c) => api.getOverview(c));
+    expect(empty).toEqual({
+      activeProjects: 0,
+      runningRuns: 0,
+      pendingApprovals: 0,
+      verification: { passed: 0, failed: 0 },
+      recentRuns: [],
+    });
+    const { runId } = await seedRun(orgC);
+    await appendReport(runId, orgC, 'failed');
+    await appendReport(runId, orgC, 'passed');
+    await withTenant(db, orgC, (tx) =>
+      tx.execute(sql`UPDATE runs SET state = 'VERIFYING' WHERE id = ${runId}`),
+    );
+    const overview = await read(orgC, (c) => api.getOverview(c));
+    expect(overview).toMatchObject({
+      activeProjects: 1,
+      runningRuns: 1,
+      pendingApprovals: 0,
+      verification: { passed: 1, failed: 1 },
+    });
+    expect(overview.recentRuns.map((r) => r.id)).toEqual([runId]);
   });
 });
