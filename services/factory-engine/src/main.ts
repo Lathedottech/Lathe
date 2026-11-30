@@ -18,16 +18,30 @@ import {
   DockerSandboxRunner,
   FakeAcpServer,
   KIRO_EGRESS_HOSTS,
+  Worktree,
+  buildSandboxRunArgs,
   createDockerSpawn,
+  createGitRunner,
   nodeCommandRunner,
   pickDockerEnv,
+  removeDir,
+  worktreeSandboxResolvers,
+  type CommandRunner,
   type FakeScript,
+  type GitRunner,
   type SpawnFn,
 } from '@lathe/kiro-integration';
-import type { KiroAdapter, SandboxHandle } from '@lathe/shared-contracts';
+import type { KiroAdapter, SandboxCreateInput } from '@lathe/shared-contracts';
 import { createFoundationExecutor, engineAuthz } from './api/index.js';
 import { createEngine, type Engine, type EnginePorts } from './composition.js';
 import { createRedactingLogger } from './log.js';
+import {
+  createAgentSandboxProviders,
+  createPatchApplier,
+  createTreeExporter,
+  createVerifierSandboxProvider,
+  type AgentBackend,
+} from './providers/index.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -51,6 +65,16 @@ export const EngineEnv = z.object({
   LATHE_SANDBOX_IMAGE: Digest('sandbox'),
   LATHE_EGRESS_PROXY_IMAGE: Digest('egress-proxy'),
   LATHE_REPO_DIR: z.string().min(1),
+  /** Docker volume holding the one-time Kiro device login. Mounted into agent sandboxes only. */
+  LATHE_KIRO_SESSION_VOLUME: z
+    .string()
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$/)
+    .default('lathe-kiro-session'),
+  /** Image of the ephemeral Postgres a verifier gets. Prefer a digest-pinned reference. */
+  LATHE_VERIFIER_POSTGRES_IMAGE: z
+    .string()
+    .regex(/^[a-z0-9./_-]+(:[A-Za-z0-9._-]+)?(@sha256:[a-f0-9]{64})?$/)
+    .default('postgres:16'),
   LATHE_GITHUB_TOKEN: z.string().min(1),
   LATHE_GITHUB_REPO: z.string().regex(/^[\w.-]+\/[\w.-]+$/),
 });
@@ -64,11 +88,6 @@ export function loadEngineEnv(source: Readonly<Record<string, string | undefined
     throw new Error(`Invalid Engine environment: ${names.join(', ')}`);
   }
   return parsed.data;
-}
-
-/** A path the real run needs that is not implemented here yet. Listed in the P5-08 report. */
-export class NotImplementedError extends Error {
-  override readonly name = 'NotImplementedError';
 }
 
 /**
@@ -124,35 +143,52 @@ export function createRealKiroAdapter(dockerEnv: Readonly<Record<string, string>
   return new AcpKiroAdapter({ spawn: createDockerSpawn(dockerEnv) });
 }
 
-function notImplemented(what: string): never {
-  throw new NotImplementedError(
-    `${what} is not implemented: it needs the P4-03 worktree and a verifier container runner`,
-  );
-}
-
-/** Ports for a run against real Docker, Kiro and GitHub. Not exercised by tests. */
-export function buildPorts(env: EngineEnv): EnginePorts {
+/** Ports for a run against real Docker, Kiro and GitHub (P5-08). */
+export function buildPorts(
+  env: EngineEnv,
+  baseCommit: string,
+  commands: CommandRunner = nodeCommandRunner,
+): EnginePorts {
   const dockerEnv = pickDockerEnv(process.env);
   const [owner, repo] = env.LATHE_GITHUB_REPO.split('/') as [string, string];
-  // Constructed so a bad image reference or id fails at startup, not mid-run.
-  new DockerSandboxRunner({
-    runner: nodeCommandRunner,
-    proxyImage: env.LATHE_EGRESS_PROXY_IMAGE,
+  const git = createGitRunner(commands, dockerEnv);
+  const sandboxConfig = {
+    image: env.LATHE_SANDBOX_IMAGE,
+    egressAllowlist: [...KIRO_EGRESS_HOSTS],
+    allowCommands: false,
+  };
+  const agents = createAgentSandboxProviders({
+    runner: commands,
     dockerEnv,
-    repoRoot: env.LATHE_REPO_DIR,
-    newId: () => randomBytes(8).toString('hex'),
-    resolveHostMounts: () => notImplemented('Worktree host mounts'),
-    resolveGitDir: () => notImplemented('Trusted git directory'),
+    git,
+    baseCommit: baseCommit as SandboxCreateInput['baseCommit'],
+    sandboxConfig,
+    backend: createAgentBackend({ env, dockerEnv, commands, git }),
   });
+  const verifiers = createVerifierSandboxProvider(
+    {
+      runner: commands,
+      dockerEnv,
+      buildRunArgs: (spec, context) => buildSandboxRunArgs(spec, context),
+      exportTree: createTreeExporter({
+        git,
+        commands,
+        repoDir: env.LATHE_REPO_DIR,
+        hostEnv: dockerEnv,
+      }),
+      applyPatch: createPatchApplier({ commands, hostEnv: dockerEnv }),
+      removeDir: (dir) => removeDir(dir, commands),
+      postgresImage: env.LATHE_VERIFIER_POSTGRES_IMAGE,
+      repoDir: env.LATHE_REPO_DIR,
+    },
+    agents.liveAgentSandboxes,
+  );
   return {
     adapter:
       env.LATHE_KIRO_MODE === 'real' ? createRealKiroAdapter(dockerEnv) : createFakeKiroAdapter(),
-    plannerSandboxes: { create: (): Promise<SandboxHandle> => notImplemented('Planner sandbox') },
-    buildSandboxes: { create: (): Promise<SandboxHandle> => notImplemented('Build sandbox') },
-    verifierSandboxes: {
-      liveAgentSandboxes: () => Promise.resolve([]),
-      create: () => notImplemented('Verifier sandbox'),
-    },
+    plannerSandboxes: agents.planner,
+    buildSandboxes: agents.build,
+    verifierSandboxes: verifiers,
     delivery: new GitHubDeliveryClient({
       token: env.LATHE_GITHUB_TOKEN,
       owner,
@@ -162,6 +198,43 @@ export function buildPorts(env: EngineEnv): EnginePorts {
   };
 }
 
+/**
+ * Agent backend over the P4-02 sandbox runner and the P4-03 worktree. The worktree lives under
+ * the OS temp dir, outside `LATHE_REPO_DIR` (the trusted repo). The session volume is mounted
+ * for agents only. `commands` runs git and docker; tests pass a fake docker runner.
+ */
+export function createAgentBackend(options: {
+  env: Pick<EngineEnv, 'LATHE_REPO_DIR' | 'LATHE_EGRESS_PROXY_IMAGE' | 'LATHE_KIRO_SESSION_VOLUME'>;
+  dockerEnv: Readonly<Record<string, string>>;
+  commands: CommandRunner;
+  git: GitRunner;
+  newId?: () => string;
+}): AgentBackend {
+  const { env, dockerEnv, commands, git } = options;
+  return {
+    createWorktree: (input) =>
+      Worktree.create({ repoDir: env.LATHE_REPO_DIR, git, commands }, input),
+    async startSandbox({ worktree, spec, input, runner }) {
+      if (!(worktree instanceof Worktree)) throw new Error('agent sandboxes need a Worktree');
+      const resolvers = worktreeSandboxResolvers(worktree, env.LATHE_KIRO_SESSION_VOLUME);
+      const sandboxRunner = new DockerSandboxRunner({
+        runner,
+        proxyImage: env.LATHE_EGRESS_PROXY_IMAGE,
+        dockerEnv,
+        repoRoot: env.LATHE_REPO_DIR,
+        newId: options.newId ?? ((): string => randomBytes(8).toString('hex')),
+        resolveHostMounts: resolvers.resolveHostMounts,
+        resolveGitDir: resolvers.resolveGitDir,
+      });
+      try {
+        return { handle: await sandboxRunner.create(spec, input), dispose: resolvers.dispose };
+      } catch (error) {
+        await resolvers.dispose().catch(() => undefined);
+        throw error;
+      }
+    },
+  };
+}
 async function headCommit(repoDir: string): Promise<string> {
   const { stdout } = await execFileAsync('git', ['-C', repoDir, 'rev-parse', 'HEAD'], {
     env: {
@@ -198,19 +271,20 @@ export async function startEngine(
     baseURL: origin,
     trustedOrigins: [origin],
   });
+  const baseCommit = await headCommit(env.LATHE_REPO_DIR);
   const engine = createEngine(
     {
       db,
       executor: createFoundationExecutor({ db, auth }, engineAuthz),
       publicOrigin: origin,
-      baseCommit: await headCommit(env.LATHE_REPO_DIR),
+      baseCommit,
       sandbox: { image: env.LATHE_SANDBOX_IMAGE, egressAllowlist: [...KIRO_EGRESS_HOSTS] },
       timeouts: { planMs: 300_000, buildMs: 900_000, repairMs: 900_000, verifyMs: 1_200_000 },
       orgIds: env.LATHE_ENGINE_ORG_IDS.split(',')
         .map((s) => s.trim())
         .filter((s) => s.length > 0),
     },
-    buildPorts(env),
+    buildPorts(env, baseCommit),
     {
       log: createRedactingLogger(
         [
