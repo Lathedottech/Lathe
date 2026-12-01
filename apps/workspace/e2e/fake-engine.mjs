@@ -1,11 +1,19 @@
-// TEST FIXTURE: a fake Factory Engine for the Workspace shell e2e (P9-02).
-// It is NOT the Engine. It implements only the C4 routes the shell uses
-// (GET /v1/me, POST /v1/session/active-org, GET /v1/projects, GET /v1/projects/:id,
-// GET /v1/agents) and Better Auth's /auth/sign-in/email and /auth/sign-out, with
+// TEST FIXTURE: a fake Factory Engine for the Workspace e2e (P9-02, P9-04).
+// It is NOT the Engine. It implements the C4 routes the shell and the project
+// workspace use (me, active org, projects, specs, plans, runs and the spec and
+// plan decisions) and Better Auth's /auth/sign-in/email and /auth/sign-out, with
 // the same status codes and error shape. Every response it sends is validated by
 // the Workspace against the C4 schemas, exactly like a real Engine response.
-// The real-Engine run waits for P3-04 (see docs/reports/P9-02-frontend.md).
-import { randomBytes, randomUUID } from 'node:crypto';
+//
+// It copies the rules of services/factory-engine/src/api that the UI shows:
+// roles and permissions (authz.ts), separation of duties (the submitter cannot
+// decide their own spec or plan), a decision bound to the content hash
+// (stale_approval), and "a run needs an approved spec".
+// It does NOT plan: when a run is created the fixture proposes a fixed two-task
+// plan at once, standing in for the planner agent (P5-01). The real Engine
+// creates the plan later, so a run first has no plan.
+// The real-Engine run is a separate, labeled run (see docs/reports/P9-04-frontend.md).
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import process from 'node:process';
 import { URL } from 'node:url';
@@ -27,9 +35,17 @@ const READ = [
   'delivery.read',
   'agents.read',
 ];
+const OPERATE = ['projects.create', 'specs.submit', 'runs.create', 'runs.cancel'];
+const APPROVE = ['specs.approve', 'plans.approve', 'delivery.approve'];
 // Roles of services/factory-engine/src/api/authz.ts, plus one fixture role
 // ("limited") that exists only here, to exercise a role without a permission.
-const ROLE_PERMISSIONS = { owner: READ, viewer: READ, limited: ['runs.read'] };
+const ROLE_PERMISSIONS = {
+  owner: [...READ, ...OPERATE, ...APPROVE],
+  operator: [...READ, ...OPERATE],
+  approver: [...READ, ...APPROVE],
+  viewer: READ,
+  limited: ['runs.read'],
+};
 
 const ACME = '0a000000-0000-4000-8000-000000000001';
 const GLOBEX = '0a000000-0000-4000-8000-000000000002';
@@ -51,6 +67,22 @@ const users = [
     email: 'limited@lathe.test',
     memberships: [
       { membershipId: '0c000000-0000-4000-8000-000000000003', orgId: ACME, role: 'limited' },
+    ],
+  },
+  {
+    id: '0b000000-0000-4000-8000-000000000003',
+    name: 'Olly Operator',
+    email: 'operator@lathe.test',
+    memberships: [
+      { membershipId: '0c000000-0000-4000-8000-000000000004', orgId: ACME, role: 'operator' },
+    ],
+  },
+  {
+    id: '0b000000-0000-4000-8000-000000000004',
+    name: 'Alex Approver',
+    email: 'approver@lathe.test',
+    memberships: [
+      { membershipId: '0c000000-0000-4000-8000-000000000005', orgId: ACME, role: 'approver' },
     ],
   },
 ];
@@ -95,6 +127,65 @@ const agents = [
     configSha256: 'c'.repeat(64),
   },
 ];
+
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+const nowIso = () => new Date().toISOString();
+const SLUG = /^[a-z][a-z0-9-]{0,62}$/;
+
+// Project workspace state. Every record carries its org; reads filter on the
+// caller's active org, so another org's record is indistinguishable from a missing one.
+/** @type {{ orgId: string, submittedBy: string, value: Record<string, unknown> }[]} */
+const specs = [];
+/** @type {{ orgId: string, value: Record<string, unknown> }[]} */
+const plans = [];
+/** @type {{ orgId: string, startedBy: string, value: Record<string, unknown> }[]} */
+const runs = [];
+
+/** True when `b` is an object whose keys are all in `allowed` and include every `required` key. */
+function strict(b, required, optional = []) {
+  if (typeof b !== 'object' || b === null || Array.isArray(b)) return false;
+  const keys = Object.keys(b);
+  return (
+    required.every((k) => keys.includes(k)) &&
+    keys.every((k) => [...required, ...optional].includes(k))
+  );
+}
+
+/** The fixed plan the fixture proposes for every run. Stands in for the planner agent (P5-01). */
+function proposePlan(orgId, specId) {
+  const tasks = [
+    {
+      key: 'T1',
+      title: 'Add the article model and its tenant table',
+      paths: [
+        'apps/support-desk/src/kb/articles.ts',
+        'apps/support-desk/migrations/0004_articles.sql',
+      ],
+      acceptanceChecks: [
+        'Articles are scoped to the active org',
+        'An unknown article id returns 404',
+      ],
+      dependsOn: [],
+    },
+    {
+      key: 'T2',
+      title: 'Add the article routes',
+      paths: ['apps/support-desk/src/kb/routes.ts'],
+      acceptanceChecks: ['Every route declares a permission'],
+      dependsOn: ['T1'],
+    },
+  ];
+  const plan = {
+    id: randomUUID(),
+    specId,
+    tasks,
+    contentSha256: sha256(JSON.stringify(tasks)),
+    status: 'proposed',
+    createdAt: nowIso(),
+  };
+  plans.push({ orgId, value: plan });
+  return plan;
+}
 
 /** token -> { userId, activeOrgId } */
 const sessions = new Map();
@@ -219,5 +310,190 @@ createServer(async (req, res) => {
     if (!need('agents.read')) return;
     return send(res, 200, agents);
   }
+
+  // ---- Project workspace (P9-04) ----
+  const org = s.activeOrgId;
+  const projectIn = (id) => (projects[org] ?? []).find((x) => x.id === id);
+  const specIn = (id) => specs.find((x) => x.orgId === org && x.value.id === id);
+  const planIn = (id) => plans.find((x) => x.orgId === org && x.value.id === id);
+  const approval = (subjectType, subjectId, b, contentSha256) => ({
+    id: randomUUID(),
+    subjectType,
+    subjectId,
+    contentSha256,
+    decision: b.decision,
+    approverId: s.user.id,
+    decidedAt: nowIso(),
+  });
+  const validDecision = (b) =>
+    strict(b, ['decision', 'contentSha256']) &&
+    ['approved', 'rejected'].includes(b.decision) &&
+    /^[a-f0-9]{64}$/.test(b.contentSha256);
+
+  if (req.method === 'POST' && path === '/v1/projects') {
+    if (!need('projects.create')) return;
+    const b = await body(req);
+    if (
+      !strict(b, ['name', 'slug', 'targetApp']) ||
+      typeof b.name !== 'string' ||
+      b.name.length === 0 ||
+      b.name.length > 120 ||
+      !SLUG.test(b.slug) ||
+      !SLUG.test(b.targetApp)
+    )
+      return fail(res, 400, 'validation_failed', 'invalid project');
+    const created = {
+      id: randomUUID(),
+      name: b.name,
+      slug: b.slug,
+      targetApp: b.targetApp,
+      repository: null,
+      createdAt: nowIso(),
+    };
+    (projects[org] ??= []).push(created);
+    return send(res, 201, created);
+  }
+
+  const projectSpecs = /^\/v1\/projects\/([^/]+)\/specs$/.exec(path);
+  if (projectSpecs) {
+    const projectId = projectSpecs[1];
+    if (req.method === 'GET') {
+      if (!need('specs.read')) return;
+      if (!projectIn(projectId)) return fail(res, 404, 'not_found', 'not found');
+      const items = specs
+        .filter((x) => x.orgId === org && x.value.projectId === projectId)
+        .map((x) => x.value);
+      return send(res, 200, { items, nextCursor: null });
+    }
+    if (req.method === 'POST') {
+      if (!need('specs.submit')) return;
+      const b = await body(req);
+      if (
+        !strict(b, ['title', 'body'], ['supersedes']) ||
+        typeof b.title !== 'string' ||
+        b.title.length === 0 ||
+        typeof b.body !== 'string' ||
+        b.body.length === 0
+      )
+        return fail(res, 400, 'validation_failed', 'invalid specification');
+      if (!projectIn(projectId)) return fail(res, 404, 'not_found', 'not found');
+      let version = 1;
+      if (b.supersedes !== undefined) {
+        const old = specIn(b.supersedes);
+        if (!old || old.value.projectId !== projectId)
+          return fail(res, 404, 'not_found', 'not found');
+        old.value = { ...old.value, status: 'superseded' };
+        version = old.value.version + 1;
+      }
+      const value = {
+        id: randomUUID(),
+        projectId,
+        version,
+        title: b.title,
+        body: b.body,
+        contentSha256: sha256(b.body),
+        status: 'submitted',
+        createdAt: nowIso(),
+      };
+      specs.push({ orgId: org, submittedBy: s.user.id, value });
+      return send(res, 201, value);
+    }
+  }
+
+  const spec = /^\/v1\/specs\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && spec) {
+    if (!need('specs.read')) return;
+    const found = specIn(spec[1]);
+    return found ? send(res, 200, found.value) : fail(res, 404, 'not_found', 'not found');
+  }
+
+  const specDecision = /^\/v1\/specs\/([^/]+)\/decision$/.exec(path);
+  if (req.method === 'POST' && specDecision) {
+    if (!need('specs.approve')) return;
+    const b = await body(req);
+    if (!validDecision(b)) return fail(res, 400, 'validation_failed', 'invalid decision');
+    const found = specIn(specDecision[1]);
+    if (!found) return fail(res, 404, 'not_found', 'not found');
+    // Separation of duties: the submitter cannot decide their own specification.
+    if (found.submittedBy === s.user.id) return fail(res, 403, 'forbidden', 'not allowed');
+    if (found.value.status !== 'submitted')
+      return fail(res, 409, 'invalid_state_transition', 'not allowed in the current state');
+    if (b.contentSha256 !== found.value.contentSha256)
+      return fail(res, 409, 'stale_approval', 'the content changed after it was shown');
+    if (b.decision === 'approved') found.value = { ...found.value, status: 'approved' };
+    return send(res, 201, approval('spec', found.value.id, b, found.value.contentSha256));
+  }
+
+  const plan = /^\/v1\/plans\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && plan) {
+    if (!need('plans.read')) return;
+    const found = planIn(plan[1]);
+    return found ? send(res, 200, found.value) : fail(res, 404, 'not_found', 'not found');
+  }
+
+  const planDecision = /^\/v1\/plans\/([^/]+)\/decision$/.exec(path);
+  if (req.method === 'POST' && planDecision) {
+    if (!need('plans.approve')) return;
+    const b = await body(req);
+    if (!validDecision(b)) return fail(res, 400, 'validation_failed', 'invalid decision');
+    const found = planIn(planDecision[1]);
+    if (!found) return fail(res, 404, 'not_found', 'not found');
+    // Separation of duties: the submitter of the plan's specification cannot decide its plan.
+    if (specIn(found.value.specId)?.submittedBy === s.user.id)
+      return fail(res, 403, 'forbidden', 'not allowed');
+    if (found.value.status !== 'proposed')
+      return fail(res, 409, 'invalid_state_transition', 'not allowed in the current state');
+    if (b.contentSha256 !== found.value.contentSha256)
+      return fail(res, 409, 'stale_approval', 'the content changed after it was shown');
+    found.value = { ...found.value, status: b.decision === 'approved' ? 'approved' : 'rejected' };
+    return send(res, 201, approval('plan', found.value.id, b, found.value.contentSha256));
+  }
+
+  const projectRuns = /^\/v1\/projects\/([^/]+)\/runs$/.exec(path);
+  if (projectRuns) {
+    const projectId = projectRuns[1];
+    if (req.method === 'GET') {
+      if (!need('runs.read')) return;
+      if (!projectIn(projectId)) return fail(res, 404, 'not_found', 'not found');
+      const items = runs
+        .filter((x) => x.orgId === org && x.value.projectId === projectId)
+        .map((x) => x.value);
+      return send(res, 200, { items, nextCursor: null });
+    }
+    if (req.method === 'POST') {
+      if (!need('runs.create')) return;
+      const b = await body(req);
+      if (
+        !strict(b, ['specId', 'demo', 'faultInjection']) ||
+        typeof b.demo !== 'boolean' ||
+        (b.faultInjection !== null && b.faultInjection !== 'drop-tenant-filter') ||
+        (b.faultInjection !== null && !b.demo)
+      )
+        return fail(res, 400, 'validation_failed', 'invalid run');
+      if (!projectIn(projectId)) return fail(res, 404, 'not_found', 'not found');
+      const base = specIn(b.specId);
+      if (!base || base.value.projectId !== projectId)
+        return fail(res, 404, 'not_found', 'not found');
+      if (base.value.status !== 'approved')
+        return fail(res, 409, 'conflict', 'the spec is not approved');
+      const created = nowIso();
+      const proposed = proposePlan(org, base.value.id);
+      const value = {
+        id: randomUUID(),
+        projectId,
+        specId: base.value.id,
+        planId: proposed.id,
+        state: 'PLANNED',
+        demo: b.demo,
+        faultInjection: b.faultInjection,
+        repairAttempts: 0,
+        createdAt: created,
+        updatedAt: created,
+      };
+      runs.push({ orgId: org, startedBy: s.user.id, value });
+      return send(res, 201, value);
+    }
+  }
+
   return fail(res, 404, 'not_found', 'not found');
 }).listen(PORT, '127.0.0.1', () => console.log(`fake engine on ${PORT}`));
