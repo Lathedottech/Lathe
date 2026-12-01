@@ -251,6 +251,54 @@ async function headCommit(repoDir: string): Promise<string> {
   return stdout.trim();
 }
 
+/**
+ * Serves Better Auth under `/auth/*` (sign-in, sign-out, session), the path the Workspace
+ * proxies to. It is an `onRequest` hook, not a route, because the route registry requires an
+ * Engine permission and these requests are what establish the identity. Better Auth applies
+ * its own origin check and rate limit. Sign-up stays closed (`allowSignUp` is off). The
+ * CSRF hook of the API server runs first for state-changing requests.
+ */
+export function mountAuth(
+  app: Engine['api']['app'],
+  auth: { handler: (request: Request) => Promise<Response> },
+): void {
+  app.addHook('onRequest', async (request, reply) => {
+    const pathname = request.url.split('?')[0] ?? '';
+    if (pathname !== '/auth' && !pathname.startsWith('/auth/')) return;
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(request.headers)) {
+      if (typeof value === 'string') headers.set(name, value);
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      for await (const chunk of request.raw as AsyncIterable<Buffer>) {
+        size += chunk.length;
+        if (size > 64 * 1024) {
+          return reply
+            .status(413)
+            .send({ code: 'bad_request', message: 'body too large', requestId: request.id });
+        }
+        chunks.push(chunk);
+      }
+    }
+    const body = Buffer.concat(chunks);
+    const response = await auth.handler(
+      new Request(new URL(request.url, `http://${request.headers.host ?? 'localhost'}`), {
+        method: request.method,
+        headers,
+        ...(body.length > 0 ? { body: new Uint8Array(body) } : {}),
+      }),
+    );
+    reply.status(response.status);
+    for (const [name, value] of response.headers) {
+      if (name !== 'set-cookie') void reply.header(name, value);
+    }
+    const cookies = response.headers.getSetCookie();
+    if (cookies.length > 0) void reply.header('set-cookie', cookies);
+    return reply.send(Buffer.from(await response.arrayBuffer()));
+  });
+}
 export interface RunningEngine {
   readonly engine: Engine;
   stop(): Promise<void>;
@@ -305,6 +353,7 @@ export async function startEngine(
       ),
     },
   );
+  mountAuth(engine.api.app, auth);
   await engine.api.app.listen({ host: env.LATHE_ENGINE_HOST, port: env.LATHE_ENGINE_PORT });
   await engine.resume();
   return {

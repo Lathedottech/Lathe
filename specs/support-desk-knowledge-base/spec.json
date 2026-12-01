@@ -1,0 +1,36 @@
+{
+  "title": "Support Desk Knowledge Base",
+  "targetApp": "support-desk",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Add a Knowledge Base module under apps/support-desk/src/kb/ that stores articles (id, title, body, published flag, created and updated times) in a tenant table created with tenantTable() from the application foundation, with a SQL migration that enables and forces row level security."
+    },
+    {
+      "id": "R2",
+      "text": "Expose list, get, create, update and delete of articles as actions created with defineAction. Reading needs a kb.read permission and writing needs a kb.write permission. Every query on the articles table must filter explicitly with eq(articles.orgId, ctx.orgId) on its own line, in addition to row level security."
+    },
+    {
+      "id": "R3",
+      "text": "An article of another organization must behave as if it does not exist (not found). The org always comes from the authenticated membership, never from input."
+    }
+  ],
+  "targetPaths": ["apps/support-desk/src/kb"],
+  "acceptanceChecks": [
+    {
+      "id": "A1",
+      "requirement": "R1",
+      "text": "The articles table is a tenant table with org_id NOT NULL and row level security enabled and forced."
+    },
+    {
+      "id": "A2",
+      "requirement": "R2",
+      "text": "Every kb action declares a permission, and viewers can read but cannot write."
+    },
+    {
+      "id": "A3",
+      "requirement": "R3",
+      "text": "A member of organization B cannot read, list, update or delete an article of organization A, and gets not found."
+    }
+  ]
+}
