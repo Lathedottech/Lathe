@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Image from 'next/image';
 import { Badge, TopNav } from '../../components/ui';
 import {
   APPS,
@@ -7,8 +8,8 @@ import {
   GHOST_LINE,
   HERO,
   KIRO,
-  KIRO_USAGE_URL,
   NAV,
+  PLANTED,
   PLATFORM,
   REPO_URL,
   SIGN_IN_URL,
@@ -23,8 +24,8 @@ import { Icon, type IconName } from './icons';
 import styles from './page.module.css';
 
 export const metadata: Metadata = {
-  title: { absolute: 'Lathe: AI agents build code, Lathe grades it' },
-  description: HERO.lead,
+  title: { absolute: HERO.metaTitle },
+  description: HERO.metaDescription,
 };
 
 function StatusBadge({ status }: { status: ClaimStatus }) {
@@ -100,6 +101,31 @@ const APP_FOLDER: Record<string, string> = {
   'app-team-operations': 'apps/team-operations',
 };
 
+const MARK = '/brand/lathe-mark.png';
+const MARK_ALT = 'The Lathe mark: a glossy white slab with two slashes, stacked on a dark slab';
+
+function Mark({
+  size,
+  className,
+  priority,
+}: {
+  size: number;
+  className?: string;
+  priority?: boolean;
+}) {
+  return (
+    <Image
+      src={MARK}
+      alt={MARK_ALT}
+      width={size}
+      height={size}
+      className={className}
+      priority={priority === true}
+      unoptimized
+    />
+  );
+}
+
 /**
  * Public landing page (task P9-01). Static: no Engine call, no sign-in call.
  * Every statement comes from `content.ts`, which lists its evidence.
@@ -115,12 +141,13 @@ export default function LandingPage() {
         className={styles.nav ?? ''}
         brand={
           <a href="/" className={styles.brand}>
-            <img
-              src="/brand/lathe-mark.svg"
+            <Image
+              src={MARK}
               alt=""
-              width={32}
-              height={33}
+              width={36}
+              height={36}
               className={styles.brandMark}
+              unoptimized
             />
             <span>Lathe</span>
           </a>
@@ -137,18 +164,19 @@ export default function LandingPage() {
       />
 
       <main id="main" className={styles.main}>
-        <section className={styles.hero} aria-labelledby="hero-title">
+        <section id="product" className={styles.hero} aria-labelledby="hero-title">
           <div className={styles.heroCopy}>
-            <p className={styles.eyebrow}>{HERO.badge}</p>
+            <p className={styles.eyebrow}>{HERO.pill}</p>
             <h1 id="hero-title" className={styles.heroTitle}>
               {HERO.title}
             </h1>
+            <p className={styles.heroSub}>{HERO.sub}</p>
             <p className={styles.lead}>{HERO.lead}</p>
             <div className={styles.ctas}>
-              <LinkButton href={REPO_URL} primary>
-                View on GitHub
+              <LinkButton href="#how-it-works" primary>
+                See how it works
               </LinkButton>
-              <LinkButton href="#how-it-works">See how it works</LinkButton>
+              <LinkButton href={SIGN_IN_URL}>Sign in to the Workspace</LinkButton>
               {DEMO_VIDEO_URL !== '' && <LinkButton href={DEMO_VIDEO_URL}>Watch demo</LinkButton>}
             </div>
             <p className={styles.notice} role="note">
@@ -156,13 +184,15 @@ export default function LandingPage() {
             </p>
           </div>
           <div className={styles.heroArt}>
-            <img
-              src="/brand/lathe-mark.svg"
-              alt="The Lathe mark: a white slab with two slashes, stacked on a violet slab"
-              width={360}
-              height={366}
-              className={styles.heroMark}
-              fetchPriority="high"
+            <Mark size={512} className={styles.heroMark} priority />
+            <Image
+              src={MARK}
+              alt=""
+              aria-hidden="true"
+              width={512}
+              height={512}
+              className={styles.heroReflection}
+              unoptimized
             />
           </div>
         </section>
@@ -175,18 +205,15 @@ export default function LandingPage() {
             </p>
           </div>
           <ol className={styles.steps}>
-            {STEPS.map((s, i) => (
+            {STEPS.map((s) => (
               <li key={s.id} className={styles.step}>
                 <div className={styles.cardHead}>
-                  <IconTile name={s.icon} />
+                  <span className={styles.stepIcon}>
+                    <Icon name={s.icon} />
+                  </span>
                   <StatusBadge status={s.status} />
                 </div>
-                <h3 className={styles.cardTitle}>
-                  <span className={styles.stepNumber} aria-hidden="true">
-                    {i + 1}.{' '}
-                  </span>
-                  {s.name}
-                </h3>
+                <h3 className={styles.cardTitle}>{s.name}</h3>
                 <p className={styles.cardText}>{s.text}</p>
                 <Evidence items={s.evidence} />
               </li>
@@ -198,22 +225,51 @@ export default function LandingPage() {
             </span>
             <span>{GHOST_LINE}</span>
           </p>
-          <article className={styles.loop}>
+        </section>
+
+        <section id="planted-bug" className={styles.section} aria-labelledby="bug-title">
+          <div className={styles.sectionHead}>
+            <h2 id="bug-title">The bug we planted</h2>
+            <p className={styles.sectionLead}>
+              In the demo, Lathe plants a tenant-isolation bug on purpose to prove the gate catches
+              it.
+            </p>
+          </div>
+          <article className={styles.fail}>
+            <div className={styles.fog} aria-hidden="true" />
+            <header className={styles.failHead}>
+              <span className={styles.failGate}>{PLANTED.gate}</span>
+              <span className={styles.failTag}>{PLANTED.label}</span>
+            </header>
+            <p className={styles.failBody}>
+              <span className={styles.failGhost}>
+                <Icon name="ghost" />
+              </span>
+              <span className={styles.failLine}>{PLANTED.scare}</span>
+            </p>
+          </article>
+          <article className={styles.resolve}>
             <div className={styles.cardHead}>
               <h3 className={styles.cardTitle}>{WORKFLOW.title}</h3>
               <StatusBadge status={WORKFLOW.status} />
             </div>
+            <p className={styles.resolveText}>{PLANTED.resolution}</p>
             <p className={styles.cardText}>{WORKFLOW.text}</p>
             <Evidence items={WORKFLOW.evidence} />
           </article>
+          <div className={styles.ctas}>
+            <LinkButton href="#how-it-works" primary>
+              See how it works
+            </LinkButton>
+            <LinkButton href={SIGN_IN_URL}>Sign in to the Workspace</LinkButton>
+          </div>
         </section>
 
-        <section id="product" className={styles.section} aria-labelledby="apps-title">
+        <section id="solutions" className={styles.section} aria-labelledby="apps-title">
           <div className={styles.sectionHead}>
-            <h2 id="apps-title">Built on one foundation</h2>
+            <h2 id="apps-title">Solutions</h2>
             <p className={styles.sectionLead}>
-              Two different apps share the same sign-in, organizations, permissions and tenant
-              isolation.
+              Ready-to-use applications built on a shared foundation.
             </p>
           </div>
           <div className={styles.grid2}>
@@ -232,12 +288,12 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="architecture" className={styles.section} aria-labelledby="platform-title">
+        <section id="platform" className={styles.section} aria-labelledby="platform-title">
           <div className={styles.sectionHead}>
-            <h2 id="platform-title">The Lathe platform</h2>
+            <h2 id="platform-title">The Lathe Platform</h2>
             <p className={styles.sectionLead}>
-              A TypeScript modular monolith. Agents and verifiers run in separate, short-lived
-              containers.
+              A modular foundation to build, run and verify multiple applications. Agents and
+              verifiers run in separate, short-lived containers.
             </p>
           </div>
           <div className={styles.grid4}>
@@ -252,13 +308,7 @@ export default function LandingPage() {
         </section>
 
         <section className={styles.band} aria-labelledby="kiro-title">
-          <img
-            src="/brand/lathe-mark.svg"
-            alt=""
-            width={72}
-            height={73}
-            className={styles.bandMark}
-          />
+          <Mark size={96} className={styles.bandMark} />
           <div className={styles.bandCopy}>
             <div className={styles.cardHead}>
               <h2 id="kiro-title">{KIRO.title}</h2>
@@ -267,13 +317,24 @@ export default function LandingPage() {
             <p className={styles.cardText}>{KIRO.text}</p>
             <Evidence items={KIRO.evidence} />
           </div>
-          <LinkButton href={KIRO_USAGE_URL} primary>
-            See how we used Kiro
+          <LinkButton href={REPO_URL} primary>
+            Explore the repo
           </LinkButton>
         </section>
       </main>
 
       <footer className={styles.footer}>
+        <div className={styles.footerBrand}>
+          <Image
+            src={MARK}
+            alt=""
+            width={32}
+            height={32}
+            className={styles.footerMark}
+            unoptimized
+          />
+          <span>Lathe</span>
+        </div>
         <nav aria-label="Footer">
           <ul className={styles.footerList}>
             {FOOTER_LINKS.map((l) => (

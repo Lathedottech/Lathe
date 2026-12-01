@@ -65,10 +65,10 @@ describe('content rules', () => {
     expect(pageText()).not.toMatch(/production[- ]ready|deploy/i);
   });
 
-  it('has no pricing, careers, blog, contact or solutions links', () => {
+  it('has no pricing, careers, blog or contact links', () => {
     render(<LandingPage />);
     const labels = [...document.querySelectorAll('a')].map((a) => a.textContent ?? '');
-    expect(labels.filter((l) => /pricing|careers|blog|contact|solutions/i.test(l))).toEqual([]);
+    expect(labels.filter((l) => /pricing|careers|blog|contact/i.test(l))).toEqual([]);
   });
 
   it('does not mention Kiro Crew (a development tool only)', () => {
@@ -105,7 +105,7 @@ describe('content rules', () => {
     render(<LandingPage />);
     const h1s = screen.getAllByRole('heading', { level: 1 });
     expect(h1s.map((h) => h.textContent)).toEqual([HERO.title]);
-    expect(HERO.title).toBe('Lathe lets AI agents build code, but never lets them grade it.');
+    expect(HERO.title).toBe('Lathe: your Mini Software Factory');
   });
 });
 
@@ -204,6 +204,23 @@ describe('accessibility and assets', () => {
   });
 });
 
+describe('planted bug section', () => {
+  it('shows the scare, the injected label, the resolution and the real status', () => {
+    const text = pageText();
+    expect(text).toContain("Boo. Org B can read Org A's tickets.");
+    expect(text).toContain('injected by Lathe');
+    expect(text).toContain('A human approved the draft PR.');
+    expect(document.querySelector('#planted-bug [data-status="in-progress"]')).not.toBeNull();
+  });
+
+  it('disables the fog and flicker under reduced motion', () => {
+    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
+    const block = css.slice(css.indexOf('prefers-reduced-motion'));
+    expect(block).toMatch(/\.fog/);
+    expect(block).toMatch(/\.failGhost/);
+  });
+});
+
 describe('no Engine calls from marketing routes', () => {
   const files = readdirSync(here).filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.tsx'));
 
@@ -229,7 +246,7 @@ describe('no Engine calls from marketing routes', () => {
       [...readFileSync(join(here, f), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? ''),
     );
     const allowed =
-      /^(\.\/content|\.\/icons|\.\/page\.module\.css|\.\.\/\.\.\/components\/ui|next)$/;
+      /^(\.\/content|\.\/icons|\.\/page\.module\.css|\.\.\/\.\.\/components\/ui|next|next\/image)$/;
     expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
   });
 });
