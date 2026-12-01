@@ -47,13 +47,26 @@
   color: var(--text-primary);
 }
 
+.link {
+  position: relative;
+}
 .active {
-  background: var(--surface-accent);
-  border-color: var(--glass-border, transparent);
+  background: var(--active-fill, var(--surface-accent));
+  border-color: transparent;
   color: var(--text-primary);
   font-weight: var(--weight-medium);
 }
 
+.active::before {
+  content: '';
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  left: 0;
+  width: 2px;
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
+}
 .icon {
   display: inline-flex;
   width: 1.25rem;

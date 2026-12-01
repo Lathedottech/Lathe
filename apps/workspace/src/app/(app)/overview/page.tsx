@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { OverviewView } from '../../../components/overview';
+import { OverviewView, overviewGhostLine } from '../../../components/overview';
 import { PageHeader, SectionGuard } from '../../../components/shell';
 import { appLinks } from '../../../components/shell/app-links';
 import { engineGet, type EngineContext, type EngineFailure } from '../../../lib/engine';
@@ -73,24 +73,27 @@ async function OverviewData() {
       ? `/projects/${encodeURIComponent(specs.singleProjectId)}`
       : '/projects';
   return (
-    <OverviewView
-      overview={overview.ok ? overview.data : null}
-      unavailable={overview.ok ? '' : failureText(overview)}
-      specifications={specs.count}
-      specificationsNote={specs.note}
-      submitHref={submitHref}
-      apps={appLinks()}
-    />
+    <>
+      <PageHeader
+        title="Workspace"
+        lede="Your application factory, specifications and runs in one place."
+        hint={overviewGhostLine(overview.ok ? overview.data : null)}
+      />
+      <OverviewView
+        overview={overview.ok ? overview.data : null}
+        unavailable={overview.ok ? '' : failureText(overview)}
+        specifications={specs.count}
+        specificationsNote={specs.note}
+        submitHref={submitHref}
+        apps={appLinks()}
+      />
+    </>
   );
 }
 
 export default function OverviewPage() {
   return (
     <SectionGuard href="/overview">
-      <PageHeader
-        title="Workspace"
-        lede="Your application factory, specifications and runs in one place."
-      />
       <OverviewData />
     </SectionGuard>
   );

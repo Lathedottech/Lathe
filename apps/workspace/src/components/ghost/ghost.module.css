@@ -4,9 +4,9 @@
   gap: var(--space-3);
   width: fit-content;
   max-width: 100%;
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border: var(--border-width) solid var(--glass-border, var(--border-default));
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-lg);
   background-color: var(--surface-sunken);
   background-image: var(--glass-bg, none);
   color: var(--text-secondary);

@@ -9,7 +9,7 @@ export function BrandMark({ size = 36 }: { readonly size?: number }) {
       width={size}
       height={size}
       priority
-      style={{ height: 'auto' }}
+      style={{ height: 'auto', mixBlendMode: 'lighten' }}
     />
   );
 }

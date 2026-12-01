@@ -20,8 +20,9 @@
   height: 100vh;
   padding: var(--space-4) var(--space-3);
   overflow-y: auto;
-  border-right: var(--border-width) solid var(--border-subtle);
-  background: var(--surface-raised);
+  border-right: var(--border-width) solid var(--card-border);
+  background-color: var(--surface-raised);
+  background-image: var(--glass-bg);
 }
 
 .brand {
@@ -29,7 +30,7 @@
   align-items: center;
   gap: var(--space-3);
   min-height: 2.5rem;
-  padding: var(--space-1) var(--space-2);
+  padding: var(--space-1) var(--space-3);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   text-decoration: none;
@@ -88,6 +89,10 @@
   text-decoration: none;
 }
 
+.appLink:focus-visible,
+.select:focus-visible {
+  outline-offset: -2px;
+}
 .appLink:hover {
   background: var(--surface-hover);
   color: var(--text-primary);
@@ -109,9 +114,9 @@
 .org {
   margin-top: auto;
   padding: var(--space-3);
-  border: var(--border-width) solid var(--glass-border);
+  border: var(--border-width) solid var(--card-border);
   border-radius: var(--radius-lg);
-  background-image: var(--glass-bg);
+  background-color: var(--card-fill);
 }
 
 .orgMenu {
@@ -128,9 +133,14 @@
   gap: var(--space-4);
   min-height: var(--topbar-height);
   padding: var(--space-2) var(--space-6);
+  background: var(--card-fill);
   border-bottom: var(--border-width) solid var(--border-subtle);
 }
 
+.topTitle {
+  font-size: var(--font-size-md);
+  font-weight: var(--weight-semibold);
+}
 .topEnd {
   margin-left: auto;
   display: flex;
@@ -158,6 +168,7 @@
 
 .select {
   min-height: 2.5rem;
+  min-width: 10rem;
   padding: 0 var(--space-3);
   border: var(--border-width) solid var(--border-strong);
   border-radius: var(--radius-md);
@@ -211,9 +222,20 @@
 }
 
 .pageHeader {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2) var(--space-5);
+}
+.pageHeader > h1,
+.pageHeader > p {
+  grid-column: 1;
+}
+/* The ghost guide: a small card in the top-right of the content area. */
+.pageHeader > aside {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  max-width: 22rem;
 }
 
 .pageHeader h1 {
@@ -246,6 +268,13 @@
 
   .top {
     padding: var(--space-2) var(--space-4);
+  }
+  .pageHeader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pageHeader > aside {
+    grid-column: 1;
+    grid-row: auto;
   }
 
   .main {

@@ -56,7 +56,9 @@ describe('OverviewView', () => {
   it('shows the Engine numbers and nothing derived from them', () => {
     render(<OverviewView {...props()} />);
     expect(card('Projects').getByText('3')).toBeTruthy();
-    expect(card('Specifications').getByText('5')).toBeTruthy();
+    expect(screen.getByTestId('spec-count').textContent).toBe(
+      '5 specifications across your projects.',
+    );
     expect(card('Runs in progress').getByText('1')).toBeTruthy();
     expect(card('Awaiting approval').getByText('2')).toBeTruthy();
     expect(card('Verified runs').getByText('7')).toBeTruthy();
@@ -78,7 +80,9 @@ describe('OverviewView', () => {
     for (const label of ['Projects', 'Runs in progress', 'Awaiting approval', 'Verified runs'])
       expect(card(label).getByText('—')).toBeTruthy();
     expect(card('Projects').getByText('The Engine does not provide this count yet.')).toBeTruthy();
-    expect(card('Specifications').getByText('Your role cannot list specifications.')).toBeTruthy();
+    expect(screen.getByTestId('spec-count').textContent).toMatch(
+      /Your role cannot list specifications/,
+    );
   });
 
   it('offers the primary action only when the role can submit', () => {

@@ -6,7 +6,7 @@
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--space-4);
 }
 
@@ -17,11 +17,23 @@
 
 .stack .hero {
   flex-direction: row;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-5);
   padding: var(--space-6);
+  background-image: var(--hero-glow), var(--glass-bg);
+}
+.heroAction {
+  margin-top: var(--space-2);
+}
+.heroMark {
+  flex: none;
+  display: flex;
+}
+@media (max-width: 40rem) {
+  .heroMark {
+    display: none;
+  }
 }
 
 .heroCopy {
@@ -52,7 +64,7 @@
 }
 
 .sectionTitle {
-  font-size: var(--font-size-xl);
+  font-size: var(--font-size-lg);
 }
 
 .apps {
@@ -95,6 +107,7 @@
 .lower {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  align-items: start;
   gap: var(--space-4);
 }
 
@@ -157,4 +170,15 @@
 .step[data-current='true'] .dot {
   border-color: var(--text-primary);
   background: var(--text-primary);
+}
+
+@media (max-width: 64rem) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 36rem) {
+  .stats {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

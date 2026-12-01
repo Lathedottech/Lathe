@@ -1,9 +1,9 @@
 import type { Overview as OverviewData } from '@lathe/shared-contracts';
-import { Ghost } from '../ghost';
-import { ExternalIcon, SupportDeskIcon, TeamOperationsIcon } from '../shell/icons';
+import { BrandMark } from '../brand';
+import { SectionIcon, SupportDeskIcon, TeamOperationsIcon } from '../shell/icons';
 import type { AppLink } from '../shell/app-links';
 import { Badge, ButtonLink, Card, Stat, StatusChip } from '../ui';
-import { PIPELINE_STEPS, latestRun, newestFirst, overviewGhostLine, stepOfState } from './pipeline';
+import { PIPELINE_STEPS, latestRun, newestFirst, stepOfState } from './pipeline';
 import styles from './overview.module.css';
 
 export interface OverviewViewProps {
@@ -38,26 +38,45 @@ export function OverviewView({
 
   return (
     <div className={styles.stack}>
-      <Ghost message={overviewGhostLine(o)} />
-
+      <Card className={styles.hero}>
+        <div className={styles.heroCopy}>
+          <h2 className={styles.heroTitle}>Build with agents. Lathe verifies. You approve.</h2>
+          <p className={styles.heroText}>
+            Agents write the code. Lathe verifies it in a fresh container. You approve the draft
+            pull request.
+          </p>
+          <p className={styles.note} data-testid="spec-count">
+            {specifications === null
+              ? `Specifications: — (${specificationsNote})`
+              : `${String(specifications)} ${specifications === 1 ? 'specification' : 'specifications'} across your projects.`}
+          </p>
+          <div className={styles.heroAction}>
+            {submitHref !== null ? (
+              <ButtonLink href={submitHref} variant="primary">
+                Submit a specification
+              </ButtonLink>
+            ) : (
+              <p className={styles.note}>Your role cannot submit specifications.</p>
+            )}
+          </div>
+        </div>
+        <div className={styles.heroMark} aria-hidden="true">
+          <BrandMark size={120} />
+        </div>
+      </Card>
       <section className={styles.stats} aria-label="Factory counts">
         <Card className={styles.stat}>
           <Stat
             label="Projects"
+            icon={<SectionIcon href="/projects" />}
             value={o?.activeProjects ?? null}
             {...(missing !== undefined ? { detail: missing } : {})}
           />
         </Card>
         <Card className={styles.stat}>
           <Stat
-            label="Specifications"
-            value={specifications}
-            {...(specifications === null ? { detail: specificationsNote } : {})}
-          />
-        </Card>
-        <Card className={styles.stat}>
-          <Stat
             label="Runs in progress"
+            icon={<SectionIcon href="/runs" />}
             value={o?.runningRuns ?? null}
             {...(missing !== undefined ? { detail: missing } : {})}
           />
@@ -65,6 +84,7 @@ export function OverviewView({
         <Card className={styles.stat}>
           <Stat
             label="Awaiting approval"
+            icon={<SectionIcon href="/deliveries" />}
             value={o?.pendingApprovals ?? null}
             {...(missing !== undefined ? { detail: missing } : {})}
           />
@@ -72,6 +92,7 @@ export function OverviewView({
         <Card className={styles.stat}>
           <Stat
             label="Verified runs"
+            icon={<SectionIcon href="/verification" />}
             value={o?.verification.passed ?? null}
             detail={
               o === null ? unavailable : `${String(o.verification.failed)} failed verification`
@@ -79,24 +100,6 @@ export function OverviewView({
           />
         </Card>
       </section>
-
-      <Card className={styles.hero}>
-        <div className={styles.heroCopy}>
-          <h2 className={styles.heroTitle}>Build with agents, operate with your apps</h2>
-          <p className={styles.heroText}>
-            Agents write the code. Lathe verifies it in a fresh container. You approve the draft
-            pull request.
-          </p>
-        </div>
-        {submitHref !== null ? (
-          <ButtonLink href={submitHref} variant="primary">
-            Submit a specification
-          </ButtonLink>
-        ) : (
-          <p className={styles.note}>Your role cannot submit specifications.</p>
-        )}
-      </Card>
-
       <section aria-labelledby="apps-title" className={styles.section}>
         <h2 id="apps-title" className={styles.sectionTitle}>
           Applications
@@ -118,8 +121,7 @@ export function OverviewView({
                 rel="noopener noreferrer"
                 className={styles.open}
               >
-                Open
-                <ExternalIcon />
+                Open <span aria-hidden="true">↗</span>
                 <span className="visually-hidden">{app.name} (opens in a new tab)</span>
               </ButtonLink>
             </Card>

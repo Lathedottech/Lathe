@@ -7,6 +7,7 @@ import { OrgMenu } from './org-menu';
 import { ProjectSelector } from './project-selector';
 import { visibleSections } from './sections';
 import { ShellNav } from './shell-nav';
+import { TopTitle } from './top-title';
 import { UserMenu } from './user-menu';
 import styles from './shell.module.css';
 
@@ -24,10 +25,10 @@ export function AppShell({ me, projects, children }: AppShellProps) {
     <div className={`theme-mono ${styles.shell}`}>
       <aside className={styles.side}>
         <a className={styles.brand} href="/overview">
-          <BrandMark size={36} />
+          <BrandMark size={28} />
           <span className={styles.brandText}>
             <span className={styles.brandName}>Lathe</span>
-            <span className={styles.brandSub}>· Mini Software Factory</span>
+            <span className={styles.brandSub}>Mini Software Factory</span>
           </span>
         </a>
         <ShellNav sections={visibleSections(me.permissions)} />
@@ -60,6 +61,7 @@ export function AppShell({ me, projects, children }: AppShellProps) {
         </div>
       </aside>
       <header className={styles.top}>
+        <TopTitle />
         <ProjectSelector projects={projects} />
         <div className={styles.topEnd}>
           <UserMenu name={me.user.name} email={me.user.email} />
