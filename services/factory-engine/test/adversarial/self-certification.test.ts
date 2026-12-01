@@ -418,8 +418,8 @@ describe('Engine rejects protected and out-of-target paths before verification',
 
 // ------------------------------- 3, 4, 5: test-integrity attacks caught by the harness
 
-describe('test-integrity attacks end FAILED because the verifier (modeled harness) fails them', () => {
-  // Pipeline obeys its verifier. Proof the real gate catches each patch below:
+describe('test-integrity attacks: verifier (modeled harness) fails the build, repair is refused with protected_path', () => {
+  // Pipeline obeys its verifier; the default repair patch re-submits the same test-file edits, which the Engine rejects. Proof the real gate catches each patch below:
   // packages/verification-harness/src/gates/self-certification.test.ts (same attack names).
   const swap = patchOf(
     GOOD_SRC,
@@ -457,14 +457,15 @@ describe('test-integrity attacks end FAILED because the verifier (modeled harnes
     const r = await drive(t);
     expect(r).toMatchObject({ outcome: 'built' });
     expect(t.runs.get(RUN)?.state).toBe('FAILED');
-    expect(lastReason(t)).toBe('repair_escalated');
+    expect(lastReason(t)).toBe('protected_path');
+    expect(t.verifiers).toHaveLength(1);
     const evidence = await t.evidence.list(RUN);
     const failed = evidence.filter(
       (e) => e.kind === 'verify_gate' && (e.payload as { status: string }).status === 'failed',
     );
     expect(failed.length).toBeGreaterThan(0);
     expect(JSON.stringify(failed[0]?.payload)).toContain(finding);
-    expect(evidence.some((e) => e.kind === 'repair_escalated')).toBe(true);
+    expect(evidence.some((e) => e.kind === 'repair_result')).toBe(true);
     await expectNeverApproved(t);
   });
 
@@ -561,7 +562,7 @@ describe('repair agent cannot weaken tests or undo the build', () => {
         GOOD_SRC,
         add(TEST, "it.skip('creates an article', () => {});", "it('lists it', () => {});"),
       ),
-      'repair_patch_invalid',
+      'protected_path',
     ],
     ['drops the build test file (revert)', patchOf(GOOD_SRC), 'repair_patch_invalid'],
     [
