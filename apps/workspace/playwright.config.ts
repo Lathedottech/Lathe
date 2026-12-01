@@ -39,6 +39,8 @@ const fakeEngine = {
     FAKE_ENGINE_PORT: String(FAKE_ENGINE_PORT),
     FAKE_ENGINE_PASSWORD: process.env['LATHE_E2E_PASSWORD'],
     FAKE_ENGINE_TRUSTED_ORIGIN: WORKSPACE,
+    // Cuts the first event stream of every run, so each test also exercises a reconnect.
+    FAKE_ENGINE_DROP_ONCE: '1',
   },
 };
 
