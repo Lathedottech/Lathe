@@ -25,6 +25,7 @@ import * as commentsRoute from '../app/v1/tickets/[id]/comments/route';
 import * as ticketRoute from '../app/v1/tickets/[id]/route';
 import * as ticketsRoute from '../app/v1/tickets/route';
 import { resetClock, setClock } from './clock';
+import { ticketCounts } from './tickets';
 import { closeDeps, getDeps } from './deps';
 import type { RouteHandler } from './http';
 
@@ -567,5 +568,98 @@ describe('SLA (task P6-02), with an injected clock', () => {
   it('rejects an unknown SLA filter', async () => {
     const r = await call(ticketsRoute.GET, 'GET', '/v1/tickets?sla=late', { who: 'a-agent' });
     expect(r.status).toBe(400);
+  });
+});
+
+describe('overview counts (task P6-05)', () => {
+  const counts = async (who: string | null) =>
+    ticketCounts(getDeps(), {
+      headers: new Headers(who === null ? {} : { cookie: cookies.get(who) ?? '' }),
+      input: {},
+      requestId: randomUUID(),
+    });
+  const value = async (who: string) => {
+    const r = await counts(who);
+    if (!r.ok) throw new Error(`counts refused for ${who}: ${r.code}`);
+    return r.value;
+  };
+
+  beforeAll(async () => {
+    const pending = await open('a-req', `count pending ${run}`);
+    expect((await patch('a-agent', pending, { status: 'pending' })).status).toBe(200);
+    const done = await open('a-req2', `count resolved ${run}`);
+    expect((await patch('a-agent', done, { status: 'resolved' })).status).toBe(200);
+    const closed = await open('a-agent', `count closed ${run}`);
+    expect((await patch('a-agent', closed, { status: 'closed' })).status).toBe(200);
+    const mine = await open('a-req', `count assigned ${run}`);
+    expect((await assign('a-admin', mine, membershipOf.get('a-agent') ?? '')).status).toBe(200);
+    await open('b-req', `count org b ${run}`);
+  });
+
+  it.each(['a-agent', 'a-req', 'b-owner'])(
+    'for %s every count equals the length of the list it links to',
+    async (who) => {
+      const c = await value(who);
+      // The lists are read with limit 100; more tickets would make this check meaningless.
+      expect(c.total).toBeLessThan(100);
+      expect(c.total).toBe((await list(who)).length);
+      for (const status of ['open', 'pending', 'resolved', 'closed'] as const)
+        expect(c.byStatus[status], status).toBe(
+          (await list(who, `?status=${status}&limit=100`)).length,
+        );
+      expect(c.total).toBe(
+        c.byStatus.open + c.byStatus.pending + c.byStatus.resolved + c.byStatus.closed,
+      );
+      expect(c.slaBreached).toBe((await list(who, '?sla=breached&limit=100')).length);
+      expect(c.slaAtRisk).toBe((await list(who, '?sla=at_risk&limit=100')).length);
+      expect(c.assignedToMe).toBe((await list(who, '?assignee=me&limit=100')).length);
+    },
+  );
+
+  it('the SLA cards follow the breached and at-risk queues at an injected time', async () => {
+    let t = Date.UTC(2040, 0, 1, 9, 0, 0);
+    setClock({ now: () => new Date(t) });
+    try {
+      const risky = await open('a-agent', `count at risk ${run}`, { priority: 'urgent' });
+      t += 50 * 60_000; // 50 of the 60 minutes to first response: at risk, not breached.
+      const c = await value('a-agent');
+      const atRisk = await list('a-agent', '?sla=at_risk&limit=100');
+      const breached = await list('a-agent', '?sla=breached&limit=100');
+      expect(atRisk).toContain(risky);
+      expect(breached).not.toContain(risky);
+      // Every older open ticket is past due by 2040, so the queues differ in size here:
+      // a card that used the other queue's rule would fail.
+      expect(breached.length).not.toBe(atRisk.length);
+      expect(c.slaAtRisk).toBe(atRisk.length);
+      expect(c.slaBreached).toBe(breached.length);
+    } finally {
+      resetClock();
+    }
+  });
+
+  it('staff count the whole org; a requester counts only the tickets they opened', async () => {
+    const staff = await value('a-agent');
+    const req = await value('a-req');
+    expect(staff.byStatus.pending).toBeGreaterThanOrEqual(1);
+    expect(staff.byStatus.resolved).toBeGreaterThanOrEqual(1);
+    expect(staff.byStatus.closed).toBeGreaterThanOrEqual(1);
+    expect(staff.assignedToMe).toBeGreaterThanOrEqual(1);
+    // a-req2's resolved ticket and a-agent's closed one are not a-req's.
+    expect(req.total).toBeLessThan(staff.total);
+    expect(req.total).toBe((await list('a-req')).length);
+  });
+
+  it("org b's counts never include org a's tickets", async () => {
+    const b = await value('b-owner');
+    const a = await value('a-agent');
+    expect(b.total).toBe((await list('b-owner')).length);
+    expect(b.total).toBeLessThan(a.total);
+    expect(b.assignedToMe).toBe(0);
+  });
+
+  it('is refused without a session', async () => {
+    const r = await counts(null);
+    expect(r.ok).toBe(false);
+    expect(r.ok === false && r.code).toBe('unauthenticated');
   });
 });

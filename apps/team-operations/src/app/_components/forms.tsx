@@ -46,7 +46,7 @@ export function SignInForm() {
           email: String(data.get('email') ?? ''),
           password: String(data.get('password') ?? ''),
         }),
-      () => router.push('/teams'),
+      () => router.push('/overview'),
     );
   };
   return (
@@ -226,7 +226,7 @@ export function AcceptInvitation({ token }: { token: string }) {
         onClick={() =>
           void run(
             () => callApi('POST', '/v1/invitations/accept', { token }),
-            () => router.push('/teams'),
+            () => router.push('/overview'),
           )
         }
       >
@@ -277,12 +277,15 @@ export function CreateForm({
 export function TaskControls({
   projectId,
   id,
+  title,
   status,
   canUpdate,
   canDelete,
 }: {
   projectId: string;
   id: string;
+  /** Names the controls for screen readers when several tasks are on screen. */
+  title: string;
   status: string;
   canUpdate: boolean;
   canDelete: boolean;
@@ -294,23 +297,36 @@ export function TaskControls({
       {canUpdate ? (
         <select
           className={ui.select}
-          aria-label="Task status"
+          aria-label={`Status of ${title}`}
           value={status}
           disabled={pending}
           onChange={(e) => void run(() => callApi('PATCH', path, { status: e.target.value }))}
         >
-          {['todo', 'doing', 'done'].map((s) => (
-            <option key={s}>{s}</option>
+          {(
+            [
+              ['todo', 'To do'],
+              ['doing', 'In progress'],
+              ['done', 'Done'],
+            ] as const
+          ).map(([value, text]) => (
+            <option key={value} value={value}>
+              {text}
+            </option>
           ))}
         </select>
       ) : (
-        <span className={ui.muted}>{status}</span>
+        <span className={ui.muted}>
+          {({ todo: 'To do', doing: 'In progress', done: 'Done' } as Record<string, string>)[
+            status
+          ] ?? status}
+        </span>
       )}
       {canDelete && (
         <button
           className={`${ui.button} ${ui.danger}`}
           type="button"
           disabled={pending}
+          aria-label={`Delete ${title}`}
           onClick={() => void run(() => callApi('DELETE', path))}
         >
           Delete

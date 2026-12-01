@@ -1,69 +1,101 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { orgActions } from '../../../server/members';
+import { Page } from '../../../components/shell';
+import {
+  filterHref,
+  filterInput,
+  filterTabs,
+  parseTicketFilter,
+} from '../../../components/tickets/filters';
+import { TicketTable } from '../../../components/tickets/ticket-table';
+import { EmptyState, FilterTabs, PageHeader } from '../../../components/ui';
+import { listMembers, orgActions } from '../../../server/members';
 import { load } from '../../../server/page-data';
 import { listTickets } from '../../../server/tickets';
-import { NewTicketForm } from '../../_components/forms';
 import ui from '../../_components/ui.module.css';
 import { LoadError } from '../_components/load-error';
-import { SlaBadge } from '../_components/sla-badge';
+import { assigneeNames } from '../_components/assignees';
 
 export const metadata: Metadata = { title: 'Tickets' };
+
+const one = (v: string | string[] | undefined): string | undefined =>
+  typeof v === 'string' ? v : undefined;
 
 export default async function TicketsPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    cursor?: string | string[];
-    assignee?: string | string[];
-    sla?: string | string[];
-  }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { cursor, assignee, sla } = await searchParams;
-  const input: Record<string, string> = {};
-  if (typeof cursor === 'string') input['cursor'] = cursor;
-  if (assignee === 'me') input['assignee'] = 'me';
-  if (sla === 'breached' || sla === 'at_risk') input['sla'] = sla;
-  const [page, me] = await Promise.all([load(listTickets, input), load(orgActions.getMe)]);
-  if (!page.ok) return <LoadError code={page.code} />;
+  const query = await searchParams;
+  const me = await load(orgActions.getMe);
   const perms = me.ok ? me.value.permissions : [];
   const staff = perms.includes('tickets.read_all');
+  const filter = parseTicketFilter(
+    { status: one(query['status']), assignee: one(query['assignee']), sla: one(query['sla']) },
+    staff,
+  );
+  const cursor = one(query['cursor']);
+  const input = { ...filterInput(filter), ...(cursor === undefined ? {} : { cursor }) };
+  const [page, members] = await Promise.all([
+    load(listTickets, input),
+    perms.includes('members.read') ? load(listMembers) : Promise.resolve(null),
+  ]);
+  if (!page.ok) return <LoadError code={page.code} />;
+  const canCreate = perms.includes('tickets.create');
+  const title = staff ? 'Tickets' : 'My tickets';
+
   return (
-    <div className={ui.stack}>
-      <h1>{staff ? 'Tickets' : 'My tickets'}</h1>
-      {staff && (
-        <nav className={ui.row} aria-label="Filter">
-          <Link href="/tickets">All</Link>
-          <Link href="/tickets?assignee=me">Assigned to me</Link>
-          <Link href="/tickets?sla=breached">SLA breached</Link>
-          <Link href="/tickets?sla=at_risk">SLA at risk</Link>
-        </nav>
-      )}
-      {perms.includes('tickets.create') && (
-        <section className={ui.card} aria-label="New ticket">
-          <NewTicketForm canSetPriority={perms.includes('tickets.triage')} />
-        </section>
-      )}
-      {page.value.items.length === 0 ? (
-        <p className={ui.muted}>No tickets.</p>
-      ) : (
-        <ul className={ui.list}>
-          {page.value.items.map((t) => (
-            <li key={t.id} className={ui.card}>
-              <Link href={`/tickets/${t.id}`}>{t.title}</Link>
-              <p className={ui.muted}>
-                {t.status} · {t.priority} · updated {new Date(t.updatedAt).toLocaleString('en')}
-              </p>
-              {t.status !== 'closed' && <SlaBadge sla={t.sla} />}
-            </li>
-          ))}
-        </ul>
-      )}
+    <Page>
+      <PageHeader
+        crumbs={[
+          { label: 'Lathe' },
+          { label: 'Support Desk', href: '/overview' },
+          { label: title },
+        ]}
+        title={title}
+        lede={
+          staff
+            ? 'Every ticket in the organization. Open one to reply, assign or change its status.'
+            : 'Tickets you opened. Open one to read replies and answer.'
+        }
+        action={
+          canCreate ? (
+            <Link className={ui.button} href="/tickets/new">
+              New ticket
+            </Link>
+          ) : undefined
+        }
+      />
+      <FilterTabs label="Filter tickets" tabs={filterTabs(staff)} current={filter.key} />
+      <TicketTable
+        caption={title}
+        tickets={page.value.items}
+        assignees={assigneeNames(members)}
+        empty={
+          <EmptyState
+            title={filter.key === 'all' ? 'No tickets yet' : 'Nothing matches this filter'}
+            description={
+              filter.key === 'all'
+                ? 'Opened tickets show up here with their priority, SLA and status.'
+                : 'Try another filter, or show all tickets.'
+            }
+            action={
+              filter.key === 'all' ? (
+                canCreate ? (
+                  <Link className={ui.button} href="/tickets/new">
+                    New ticket
+                  </Link>
+                ) : undefined
+              ) : (
+                <Link href="/tickets">Show all tickets</Link>
+              )
+            }
+          />
+        }
+      />
       {page.value.nextCursor && (
-        <Link href={`/tickets?cursor=${encodeURIComponent(page.value.nextCursor)}`}>
-          Older tickets
-        </Link>
+        <Link href={filterHref(filter, page.value.nextCursor)}>Older tickets</Link>
       )}
-    </div>
+    </Page>
   );
 }
