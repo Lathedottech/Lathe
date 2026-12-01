@@ -22,6 +22,7 @@ import * as teamsRoute from '../app/v1/teams/route';
 import * as activeOrgRoute from '../app/v1/session/active-org/route';
 import { closeDeps, getDeps } from './deps';
 import type { RouteHandler } from './http';
+import { workOverview } from './work';
 
 const run = randomUUID().slice(0, 8);
 const password = randomBytes(18).toString('base64url');
@@ -393,5 +394,104 @@ describe('tenant isolation', () => {
         orgB,
       ),
     ).toBe('23503');
+  });
+});
+
+describe('overview (task P7-04)', () => {
+  const overview = async (who: string | null) =>
+    workOverview(getDeps(), {
+      headers: new Headers(who === null ? {} : { cookie: cookies.get(who) ?? '' }),
+      input: {},
+      requestId: randomUUID(),
+    });
+  const value = async (who: string) => {
+    const r = await overview(who);
+    if (!r.ok) throw new Error(`overview refused for ${who}: ${r.code}`);
+    return r.value;
+  };
+  let hidden: string;
+
+  beforeAll(async () => {
+    // Tasks in every state in p1, and a project the member is explicitly denied.
+    for (const [title, status] of [
+      ['ov todo', 'todo'],
+      ['ov doing', 'doing'],
+      ['ov done 1', 'done'],
+      ['ov done 2', 'done'],
+    ] as const) {
+      const r = await createTask('a-manager', p1, { title: `${title} ${run}` });
+      expect(r.status).toBe(201);
+      if (status !== 'todo')
+        expect(
+          (await patchTask('a-manager', p1, String(field(r.json, 'id')), { status })).status,
+        ).toBe(200);
+    }
+    hidden = await newProject('a-manager', t1, `Hidden ${run}`);
+    expect((await deny('a-owner', hidden, 'a-member', 'projects.read')).status).toBe(201);
+    // The member may read p3 but not list its tasks: its counts must not show.
+    expect((await deny('a-owner', p3, 'a-member', 'tasks.list')).status).toBe(201);
+  });
+
+  it.each(['a-owner', 'a-manager', 'a-member', 'a-guest', 'a-guest2', 'b-owner'])(
+    'for %s it shows exactly what the routes show, with counts equal to the task lists',
+    async (who) => {
+      const teams = await value(who);
+      expect(teams.map((t) => t.id).sort()).toEqual((await teamIds(who)).sort());
+      for (const team of teams) {
+        const viaRoute = await getTeam(who, team.id);
+        expect(viaRoute.status).toBe(200);
+        const routeProjects = (field(viaRoute.json, 'projects') as { id: string }[]).map(
+          (p) => p.id,
+        );
+        expect(team.projects.map((p) => p.id).sort()).toEqual(routeProjects.sort());
+        for (const p of team.projects) {
+          const listed = await listTasks(who, p.id);
+          if (p.tasks === null) {
+            expect(listed.status).not.toBe(200);
+            continue;
+          }
+          expect(listed.status).toBe(200);
+          const items = field(listed.json, 'items') as { status: 'todo' | 'doing' | 'done' }[];
+          expect(p.tasks).toEqual({
+            todo: items.filter((i) => i.status === 'todo').length,
+            doing: items.filter((i) => i.status === 'doing').length,
+            done: items.filter((i) => i.status === 'done').length,
+          });
+        }
+      }
+    },
+  );
+
+  it('counts the tasks of a project by state', async () => {
+    const api = (await value('a-manager')).flatMap((t) => t.projects).find((p) => p.id === p1);
+    expect(api?.tasks?.doing).toBeGreaterThanOrEqual(1);
+    expect(api?.tasks?.done).toBeGreaterThanOrEqual(2);
+  });
+
+  it('an explicit deny hides a project from the member, not from the manager', async () => {
+    const ids = async (who: string) =>
+      (await value(who)).flatMap((t) => t.projects).map((p) => p.id);
+    expect(await ids('a-manager')).toContain(hidden);
+    expect(await ids('a-member')).not.toContain(hidden);
+    expect(await ids('a-member')).toContain(p1);
+  });
+
+  it('a project whose tasks the viewer may not list shows no counts', async () => {
+    const member = (await value('a-member')).flatMap((t) => t.projects).find((p) => p.id === p3);
+    expect(member).toBeDefined();
+    expect(member?.tasks).toBeNull();
+    const manager = (await value('a-manager')).flatMap((t) => t.projects).find((p) => p.id === p3);
+    expect(manager?.tasks).not.toBeNull();
+  });
+
+  it("org b's overview holds none of org a's teams or projects", async () => {
+    const b = await value('b-owner');
+    const ids = b.flatMap((t) => [t.id, ...t.projects.map((p) => p.id)]);
+    for (const id of [t1, t2, p1, p2, p3, hidden]) expect(ids).not.toContain(id);
+  });
+
+  it('is refused without a session', async () => {
+    const r = await overview(null);
+    expect(r.ok === false && r.code).toBe('unauthenticated');
   });
 });
