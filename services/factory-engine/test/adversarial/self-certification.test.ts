@@ -298,9 +298,7 @@ function setup(s: Scenario) {
               return Promise.resolve({
                 exitCode: run.exitCode,
                 stdout:
-                  run.report === undefined
-                    ? ''
-                    : `${VERIFY_REPORT_STDOUT_PREFIX}${run.report}\n`,
+                  run.report === undefined ? '' : `${VERIFY_REPORT_STDOUT_PREFIX}${run.report}\n`,
                 stderr: run.stderr ?? '',
                 timedOut: run.timedOut ?? false,
               });
