@@ -361,14 +361,18 @@ describe('PgEngineApiStore read methods', () => {
 
   async function appendReport(runId: string, org: OrgId, overall: 'passed' | 'failed') {
     const log = new PgEvidenceLog(db, org, clock);
-    for (const gate of GATE_ORDER) {
+    for (const [i, gate] of GATE_ORDER.entries()) {
+      const failedGate = overall === 'failed' && i === 2;
+      const notRun = overall === 'failed' && i > 2;
       await log.append(runId, 'verify_gate', {
         gate,
-        status: 'passed',
-        durationMs: 5,
-        summary: `${gate} ok`,
-        findings: [],
-        findingCount: 0,
+        status: failedGate ? 'failed' : notRun ? 'not_run' : 'passed',
+        durationMs: notRun ? 0 : 5,
+        summary: notRun ? '' : `${gate} ${failedGate ? 'failed' : 'ok'}`,
+        findings: failedGate
+          ? [{ ruleId: `harness/${gate}`, message: 'gate failed', severity: 'critical' }]
+          : [],
+        findingCount: failedGate ? 1 : 0,
         artifacts: [],
       });
     }
@@ -469,6 +473,12 @@ describe('PgEngineApiStore read methods', () => {
     const { runId } = await seedRun(orgC);
     await appendReport(runId, orgC, 'failed');
     await appendReport(runId, orgC, 'passed');
+    await withTenant(db, orgC, (tx) =>
+      tx.execute(sql`UPDATE runs SET state = 'PLANNED' WHERE id = ${runId}`),
+    );
+    await withTenant(db, orgC, (tx) =>
+      tx.execute(sql`UPDATE runs SET state = 'BUILDING' WHERE id = ${runId}`),
+    );
     await withTenant(db, orgC, (tx) =>
       tx.execute(sql`UPDATE runs SET state = 'VERIFYING' WHERE id = ${runId}`),
     );

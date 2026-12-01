@@ -60,3 +60,24 @@ Real-provider run of the same flow, labeled separately from the fake run.
 - `pnpm exec vitest run services/factory-engine/src integrations/kiro`: 27 files, 482 tests passed.
 - eslint and `prettier --check` on the changed files: exit 0.
 - Integration run (`vitest.integration.config.ts test/e2e src/db/stores`): not run, Docker is down.
+
+## Integration evidence (fresh DB `lathe_p508i`, non-owner role `lathe_app`)
+
+Command (cwd `services/factory-engine`, DB env from the local pg-env script, `POSTGRES_DB=lathe_p508i`):
+`pnpm exec vitest run --config vitest.integration.config.ts`
+
+Result: 8 test files passed, 60 tests passed, 0 failed, exit code 0.
+
+Fixes in this round: the fake verifier handle in `test/adversarial/self-certification.test.ts` gained `killAll`, `harnessSha256`, `policySha256` and the report stdout line. In `src/db/stores/stores.integration.test.ts` the overview test now moves a run along DEFINED, PLANNED, BUILDING, VERIFYING, and the failed-report seed marks one gate failed so `overall: failed` is consistent. `pg-api-store.ts` was not changed (it inserts runs as DEFINED).
+
+RLS and grant check on tables of migration 1002 (`run_patches`, `evidence_entries`) plus `audit_events`:
+
+```
+     relname      | rls | forced | app_update | app_delete
+------------------+-----+--------+------------+------------
+ audit_events     | t   | t      | f          | f
+ evidence_entries | t   | t      | f          | f
+ run_patches      | t   | t      | f          | f
+(3 rows)
+```
+Query: `SELECT relname, relrowsecurity, relforcerowsecurity, has_table_privilege('lathe_app', oid, 'UPDATE'), has_table_privilege('lathe_app', oid, 'DELETE') FROM pg_class WHERE relname IN (...)`.

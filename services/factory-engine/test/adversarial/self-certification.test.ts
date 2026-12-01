@@ -15,6 +15,7 @@
 import {
   GATE_ORDER,
   VERIFY_EXIT_CODES,
+  VERIFY_REPORT_STDOUT_PREFIX,
   type GateResult,
   type KiroAdapter,
   type KiroEvent,
@@ -288,12 +289,18 @@ function setup(s: Scenario) {
             collectPatch: () => Promise.reject(new Error('not for verifier')),
             destroy: () => Promise.resolve(),
             startEphemeralPostgres: () => Promise.resolve(),
+            killAll: () => Promise.resolve(),
+            harnessSha256: () => Promise.resolve('c'.repeat(64)),
+            policySha256: () => Promise.resolve('d'.repeat(64)),
             exec: (): Promise<VerifyExecResult> => {
               const run = (s.verify ?? (() => harnessFails('tests gate failed')))(verifies++);
               script = run;
               return Promise.resolve({
                 exitCode: run.exitCode,
-                stdout: '',
+                stdout:
+                  run.report === undefined
+                    ? ''
+                    : `${VERIFY_REPORT_STDOUT_PREFIX}${run.report}\n`,
                 stderr: run.stderr ?? '',
                 timedOut: run.timedOut ?? false,
               });
