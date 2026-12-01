@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALL_CLAIMS, REPO_URL } from './content';
+import { ALL_CLAIMS, DEMO_VIDEO_URL, HERO, REPO_URL } from './content';
 import LandingPage from './page';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,17 +65,47 @@ describe('content rules', () => {
     expect(pageText()).not.toMatch(/production[- ]ready|deploy/i);
   });
 
+  it('has no pricing, careers, blog, contact or solutions links', () => {
+    render(<LandingPage />);
+    const labels = [...document.querySelectorAll('a')].map((a) => a.textContent ?? '');
+    expect(labels.filter((l) => /pricing|careers|blog|contact|solutions/i.test(l))).toEqual([]);
+  });
+
+  it('does not mention Kiro Crew (a development tool only)', () => {
+    expect(pageText()).not.toMatch(/\bcrew\b/i);
+  });
+
+  it('renders the demo button only when a video URL is set', () => {
+    expect(DEMO_VIDEO_URL).toBe('');
+    expect(pageText()).not.toMatch(/watch demo/i);
+  });
+
+  it('has no invented numbers: no percentages or user counts', () => {
+    expect(pageText()).not.toMatch(/\d+\s?%|\d+\+?\s(users|teams|customers)/i);
+  });
+
+  it('says honestly that the full loop is not recorded end to end yet', () => {
+    expect(pageText()).toMatch(/has not been recorded yet/);
+  });
+
+  it('has the footer links only: GitHub, Docs, Architecture, Security, MIT License', () => {
+    render(<LandingPage />);
+    const labels = [...document.querySelectorAll('footer a')].map((a) => a.textContent);
+    expect(labels).toEqual(['GitHub', 'Docs', 'Architecture', 'Security', 'MIT License']);
+  });
+
   it('shows the status of every claim', () => {
     render(<LandingPage />);
     const shown = document.querySelectorAll('[data-status]');
-    // One per claim card plus the workflow section.
+    // One badge per claim.
     expect(shown.length).toBe(ALL_CLAIMS.length);
   });
 
   it('has the hero title as the only h1', () => {
     render(<LandingPage />);
     const h1s = screen.getAllByRole('heading', { level: 1 });
-    expect(h1s.map((h) => h.textContent)).toEqual(['Your Mini Software Factory']);
+    expect(h1s.map((h) => h.textContent)).toEqual([HERO.title]);
+    expect(HERO.title).toBe('Lathe lets AI agents build code, but never lets them grade it.');
   });
 });
 
@@ -108,12 +138,69 @@ describe('links', () => {
         !(
           h.startsWith('#') ||
           h === '/' ||
+          h === '/sign-in' ||
           h === REPO_URL ||
           h.startsWith(`${REPO_URL}/`) ||
           h.startsWith(`${REPO_URL}#`)
         ),
     );
     expect(outside).toEqual([]);
+  });
+});
+
+describe('accessibility and assets', () => {
+  it('every image has an alt attribute, and meaningful ones are not empty', () => {
+    render(<LandingPage />);
+    const imgs = [...document.querySelectorAll('img')];
+    expect(imgs.length).toBeGreaterThan(0);
+    expect(imgs.filter((i) => !i.hasAttribute('alt'))).toEqual([]);
+    expect(imgs.some((i) => (i.getAttribute('alt') ?? '').length > 10)).toBe(true);
+  });
+
+  it('every local image exists under public/', () => {
+    render(<LandingPage />);
+    const missing = [...document.querySelectorAll('img')]
+      .map((i) => i.getAttribute('src') ?? '')
+      .filter((s) => !existsSync(join(repoRoot, 'apps', 'workspace', 'public', s)));
+    expect(missing).toEqual([]);
+  });
+
+  it('the stylesheet respects prefers-reduced-motion', () => {
+    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+  });
+
+  it('sign-in links to /sign-in', () => {
+    render(<LandingPage />);
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
+  });
+});
+
+describe('accessibility and assets', () => {
+  it('every image has an alt attribute, and the hero mark has a description', () => {
+    render(<LandingPage />);
+    const imgs = [...document.querySelectorAll('img')];
+    expect(imgs.length).toBeGreaterThan(0);
+    expect(imgs.filter((i) => !i.hasAttribute('alt'))).toEqual([]);
+    expect(imgs.some((i) => (i.getAttribute('alt') ?? '').length > 10)).toBe(true);
+  });
+
+  it('every local image exists under public/', () => {
+    render(<LandingPage />);
+    const missing = [...document.querySelectorAll('img')]
+      .map((i) => i.getAttribute('src') ?? '')
+      .filter((s) => !existsSync(join(repoRoot, 'apps', 'workspace', 'public', s)));
+    expect(missing).toEqual([]);
+  });
+
+  it('the stylesheet respects prefers-reduced-motion', () => {
+    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
+    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
+  });
+
+  it('sign-in links to /sign-in', () => {
+    render(<LandingPage />);
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
   });
 });
 
@@ -141,7 +228,8 @@ describe('no Engine calls from marketing routes', () => {
     const imports = files.flatMap((f) =>
       [...readFileSync(join(here, f), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? ''),
     );
-    const allowed = /^(\.\/content|\.\/page\.module\.css|\.\.\/\.\.\/components\/ui|next)$/;
+    const allowed =
+      /^(\.\/content|\.\/icons|\.\/page\.module\.css|\.\.\/\.\.\/components\/ui|next)$/;
     expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
   });
 });

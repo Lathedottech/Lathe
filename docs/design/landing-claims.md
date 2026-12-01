@@ -1,42 +1,41 @@
 # Landing page claims (P9-01)
 
-Every statement on the landing page and the artifact that proves it. The page text lives in `apps/workspace/src/app/(marketing)/content.ts`; this table must list every claim id there (checked by `landing.test.tsx`). Person A signs off this list before the page is final (Dec 1).
+Every statement on the landing page and the artifact that proves it. The page text lives in `apps/workspace/src/app/(marketing)/content.ts`; this table must list every claim id there (checked by `landing.test.tsx`). Final version, Dec 1 (P9-01 moved from B to A with the human's approval).
 
 Status values:
-- **Built and tested**: merged on `main`, with tests.
-- **In review**: code exists in an open pull request, not merged.
+- **Built and tested**: merged on `main`, with tests. Evidence is files on `main`.
+- **In review**: code exists in an open pull request, not merged. Evidence includes the PR URL.
 - **Planned**: designed in the repository, not built. The page says "Planned".
 
-Not allowed on the page: pricing, invented numbers or metrics, "production ready", deployment claims, screenshots that are not real captures.
+Not allowed on the page: pricing, invented numbers or metrics, "production ready", deployment claims, Kiro Crew (a development tool, not a product feature), screenshots that are not real captures, a "Watch demo" button before `DEMO_VIDEO_URL` is set.
+
+Hero line (not a capability claim, states the design): "Lathe lets AI agents build code, but never lets them grade it." It is backed by `step-verify` and `platform-verification`: the Engine runs the gates in a fresh container, and the protected-path gate rejects agent patches to the harness.
 
 | Claim id | Section | Status | Evidence | Sign-off |
 |---|---|---|---|---|
-| `workflow-loop` | How it works | Planned | `docs/architecture/05-verification-repair-loop.md`, `docs/adr/0002-kiro-integration-via-acp.md` | pending |
-| `tenant-isolation` | What exists today | Built and tested | `packages/application-foundation/migrations/0002_tenancy_rls.sql`, `packages/application-foundation/src/tenancy/tenancy.integration.test.ts`, `docs/reports/P1-02-backend.md` | pending |
-| `deny-by-default` | What exists today | Built and tested | `packages/application-foundation/src/authz/action.ts`, `src/authz/policy.test.ts`, `src/authz/authz.integration.test.ts`, `docs/reports/P1-05-backend.md` | pending |
-| `auth-and-orgs` | What exists today | Built and tested | `packages/application-foundation/src/auth/auth.integration.test.ts`, `src/orgs/orgs.integration.test.ts`, `docs/reports/P1-03-backend.md` | pending |
-| `audit-log` | What exists today | Built and tested | `packages/application-foundation/src/audit/audit.ts`, `src/db/schema.integration.test.ts` | pending |
-| `verification-harness` | What exists today | In review | PR #5 (P2-01, P2-02). The P2-02 parser fix is still open | pending |
-| `kiro-sandbox` | What exists today | Built and tested | `docs/spikes/kiro-acp.md`, `scripts/spikes/kiro-sandbox/docker-run-args.json`, `docs/adr/0003-kiro-authentication-for-automation.md` | pending |
-| `arch-foundation` | Architecture | Built and tested | `packages/application-foundation/src/index.ts` | pending |
-| `arch-contracts` | Architecture | Built and tested | `packages/shared-contracts/src/api.ts` | pending |
-| `arch-harness` | Architecture | In review | PR #5 | pending |
-| `arch-engine` | Architecture | Planned | `docs/architecture/02-factory-engine.md` | pending |
-| `arch-delivery` | Architecture | Planned | `docs/architecture/06-github-delivery.md` | pending |
-| `arch-workspace` | Architecture | In review | `docs/design/design-system.md`, `docs/design/wireframes.md` (P9-00, in review) | pending |
-| `kiro-dev-time` | Kiro | Built and tested | `.kiro/agents`, `.kiro/steering`, `.kiro/specs`, `docs/kiro-usage.md` | pending |
-| `kiro-runtime` | Kiro | In review | `docs/adr/0002-kiro-integration-via-acp.md`, `docs/spikes/kiro-acp.md` (adapter is P4-01) | pending |
+| `step-specify` | How it works | Built and tested | `services/factory-engine/src/pipeline/plan.ts`, `plan.test.ts`, `src/approvals/approvals.ts` | pending |
+| `step-build` | How it works | Built and tested | `services/factory-engine/src/pipeline/build.ts`, `build.test.ts`, `integrations/kiro/src/sandbox/docker-sandbox.ts` | pending |
+| `step-verify` | How it works | In review | PR #45 (verify step, repair loop, fault injection). Harness `runner.ts` and the tenant-isolation suite are on `main` | pending |
+| `step-deliver` | How it works | In review | PR #53 (delivery behind an Engine port, composition root), `docs/architecture/06-github-delivery.md` | pending |
+| `workflow-loop` | How it works | In review | PR #45, PR #53, `docs/architecture/05-verification-repair-loop.md`. A real end-to-end run (P5-07) is not recorded; the page says so | pending |
+| `app-support-desk` | Built on one foundation | Built and tested | `apps/support-desk/src/server/app.integration.test.ts`, `src/sla/sla.test.ts`, `docs/reports/P6-05-frontend.md` | pending |
+| `app-team-operations` | Built on one foundation | Built and tested | `apps/team-operations/src/server/app.integration.test.ts`, `docs/reports/P7-02-backend.md`, `docs/reports/P7-04-frontend.md` | pending |
+| `platform-foundation` | The Lathe platform | Built and tested | `packages/application-foundation/migrations/0002_tenancy_rls.sql`, `src/tenancy/tenancy.integration.test.ts`, `src/authz/authz.integration.test.ts`, `src/audit/audit.ts` | pending |
+| `platform-kiro` | The Lathe platform | Built and tested | `integrations/kiro/src/adapter.ts`, `src/sandbox/docker-args.test.ts`, `agents/builder.json`, `docs/spikes/kiro-acp.md` | pending |
+| `platform-verification` | The Lathe platform | Built and tested | `packages/verification-harness/src/gates/protected-paths.ts`, `suites/tenant-isolation/tenant-isolation.test.ts`, `suites/rbac/rbac.test.ts`. The property-based suite and the secret scan and dependency audit gate are in review (PR #49) and are not claimed | pending |
+| `platform-engine` | The Lathe platform | In review | PR #53 (composition root); run state machine, evidence chain and approvals are on `main` | pending |
+| `kiro-dev-time` | Built with Kiro | Built and tested | `.kiro/agents`, `.kiro/steering`, `.kiro/specs`, `docs/kiro-usage.md` | pending |
 
 ## Notes for the sign-off
 
-- `kiro-sandbox` is marked Built: the spike ran Kiro over ACP in the hardened container and recorded the result. The production sandbox (egress allow-list, pinned image) is P4-02 and is not claimed.
-- `kiro-runtime` is In review, not Built: only the spike exists; the adapter that the Engine uses (P4-01) does not.
-- `verification-harness` must not move to Built until PR #5 merges with the P2-02 parser fix.
+- Status follows the files on `main` at `9a0d6ec`, not the list of merged pull requests: several merged PRs (#44, #46, #47, #50) landed in stacked branches and reach `main` only through #45 and #53.
+- The ghost line near the Verify step ("Boo. If an agent drops the tenant filter, Lathe catches it.") is a joke around a real behavior: the tenant-isolation gate in `packages/verification-harness/suites/tenant-isolation/`. The labeled injected-bug demo (`injected by Lathe`) is not claimed on the page until P5-07 is recorded.
+- `step-verify` and `step-deliver` move to Built when #45 and #53 merge. `workflow-loop` moves when P5-07 has a recorded real run.
+- The hero mark is a vector drawing based on the brand mark (`apps/workspace/public/brand/lathe-mark.svg`). The brand banner in `docs/assets/brand/lathe-logo.png` is a light-background image that also names Crew, so it is not used on the dark page.
 
 ## Sections not on the page yet
 
-| Section (task text) | Why it is missing | When |
+| Section | Why it is missing | When |
 |---|---|---|
-| Showcase of Support Desk and Team Operations | the apps do not exist | after P6-01 / P7-02, with real screenshots |
-| Workspace screenshots | the Workspace screens do not exist | after P9-03 and P9-06 |
-| "Watch demo" | no video yet | after P10-04 |
+| Workspace screenshots | no real capture selected for the page | after the Workspace screens merge |
+| "Watch demo" | no video yet; the button renders only when `DEMO_VIDEO_URL` is set | after P10-04 |
