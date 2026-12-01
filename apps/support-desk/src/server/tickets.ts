@@ -184,6 +184,58 @@ export const listTickets = defineAction(authz, {
   },
 });
 
+export interface TicketCounts {
+  readonly total: number;
+  readonly byStatus: Readonly<Record<(typeof TICKET_STATUSES)[number], number>>;
+  /** Same rule as the `sla=breached` queue of `listTickets`. */
+  readonly slaBreached: number;
+  /** Same rule as the `sla=at_risk` queue of `listTickets`. */
+  readonly slaAtRisk: number;
+  /** Tickets assigned to the caller's own membership. */
+  readonly assignedToMe: number;
+}
+
+/**
+ * Counts for the overview cards (task P6-05), over exactly the tickets the caller may
+ * see: `visible()` and the SLA conditions are the ones `listTickets` uses, so every card
+ * equals the length of the list it links to. A page action, not an HTTP route.
+ */
+export const ticketCounts = defineAction(authz, {
+  permission: 'tickets.list',
+  resourceType: 'ticket',
+  input: z.strictObject({}),
+  handler: async (ctx): Promise<TicketCounts> => {
+    const now = clock.now();
+    const count = (condition: SQL) => sql<number>`(count(*) filter (where ${condition}))::int`;
+    const [row] = await ctx.tx
+      .select({
+        total: sql<number>`count(*)::int`,
+        open: count(eq(tickets.status, 'open')),
+        pending: count(eq(tickets.status, 'pending')),
+        resolved: count(eq(tickets.status, 'resolved')),
+        closed: count(eq(tickets.status, 'closed')),
+        slaBreached: count(slaCondition('breached', now)),
+        slaAtRisk: count(slaCondition('at_risk', now)),
+        assignedToMe: count(eq(tickets.assigneeMembershipId, ctx.membership.id)),
+      })
+      .from(tickets)
+      .where(visible(ctx));
+    if (!row) throw new Error('count over tickets returned no row');
+    return {
+      total: row.total,
+      byStatus: {
+        open: row.open,
+        pending: row.pending,
+        resolved: row.resolved,
+        closed: row.closed,
+      },
+      slaBreached: row.slaBreached,
+      slaAtRisk: row.slaAtRisk,
+      assignedToMe: row.assignedToMe,
+    };
+  },
+});
+
 export const getTicket = defineAction(authz, {
   permission: 'tickets.read',
   resourceType: 'ticket',

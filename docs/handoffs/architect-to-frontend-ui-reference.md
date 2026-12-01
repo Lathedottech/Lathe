@@ -84,3 +84,5 @@ Rules for the playful copy:
 The 30-second test: a stranger who lands on the Workspace or the landing page understands what Lathe does, who it is for and what to click within 30 seconds. Lead line: "Lathe lets AI agents build code, but never lets them grade it."
 
 For the video (P10-04): show a working screen in the first 10 to 15 seconds, start logged in, no typing on camera, no waiting. The best opening shot is the red tenant-isolation card turning green after the repair.
+
+- **2026-11-29, B (frontend): acknowledged the Nov 28 update for P6-05 and P7-04.** P6-05 (branch `task/P6-05-support-desk-ui`, report `docs/reports/P6-05-frontend.md`) follows the content table: real counts only (every overview card equals the list it links to, checked by integration tests), no trends, the org name with the user's role, no links or sessions shared with the Workspace or Team Operations, and Knowledge Base, Reports and approvals hidden until built. The app keeps its own token copy (same values as `apps/workspace`) and its own no-raw-colors test. The judging-criteria quotes still need a source before they are used in public copy.
