@@ -17,7 +17,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import process from 'node:process';
 import { URL } from 'node:url';
-/* global console */
+/* global console, setTimeout, clearTimeout */
 
 const PORT = Number(process.env.FAKE_ENGINE_PORT);
 const PASSWORD = process.env.FAKE_ENGINE_PASSWORD;
@@ -186,6 +186,146 @@ function proposePlan(orgId, specId) {
   plans.push({ orgId, value: plan });
   return plan;
 }
+
+const GATE_IDS = [
+  'protected-paths',
+  'static',
+  'tests',
+  'tenant-isolation',
+  'rbac',
+  'properties',
+  'security',
+];
+const TERMINAL = ['DELIVERED', 'FAILED', 'CANCELLED'];
+/** A spec whose title contains this marker makes its fault run fail every repair (FIXTURE ONLY). */
+const UNREPAIRED_MARKER = '[fixture:unrepaired]';
+
+/** Gate results as `lathe-verify` reports them: fail-fast, later gates `not_run`. */
+function fixtureGates(failing) {
+  let stopped = false;
+  return GATE_IDS.map((gate, i) => {
+    if (stopped)
+      return {
+        gate,
+        status: 'not_run',
+        durationMs: 0,
+        summary: 'Not run: an earlier gate did not pass.',
+        findings: [],
+        artifacts: [],
+      };
+    if (gate === failing) {
+      stopped = true;
+      return {
+        gate,
+        status: 'failed',
+        durationMs: 1900,
+        summary: 'Cross-tenant read detected.',
+        findings: [
+          {
+            ruleId: 'tenant-isolation/cross-org-read',
+            message: 'Org B could read 3 tickets that belong to Org A.',
+            severity: 'critical',
+            path: 'apps/support-desk/src/tickets/list.ts',
+            line: 42,
+          },
+        ],
+        artifacts: [],
+      };
+    }
+    return {
+      gate,
+      status: 'passed',
+      durationMs: 300 + i * 120,
+      summary: 'Passed.',
+      findings: [],
+      artifacts: [],
+    };
+  });
+}
+
+/**
+ * FIXTURE ONLY (P9-05). The scripted events of one run's stream, in order. The real Engine
+ * emits these from its run state machine; this is a stand-in for the UI tests and for running
+ * the Workspace without an Engine. Shapes follow `RunEvent` (packages/shared-contracts/src/api.ts).
+ *
+ * - no fault: build, verify (all gates pass), AWAITING_APPROVAL;
+ * - demo fault: tenant-isolation fails, one repair, verify again passes, AWAITING_APPROVAL;
+ * - demo fault and a spec titled with UNREPAIRED_MARKER: every repair fails, FAILED after 3.
+ * Timestamps derive from the run's creation time, so a replay is identical.
+ */
+function buildRunScript(run, unrepaired) {
+  const steps = [];
+  const state = (from, to) => steps.push({ type: 'state_changed', from, to });
+  let agentSeq = 0;
+  const agent = (event) =>
+    steps.push({
+      type: 'agent_event',
+      event: { sessionId: 'fixture-session', ...event, seq: agentSeq++ },
+    });
+  const work = (profile, text, file) => {
+    agent({ type: 'agent_message_chunk', text });
+    agent({
+      type: 'tool_call',
+      toolCallId: `${profile}-1`,
+      title: `Edit ${file}`,
+      status: 'in_progress',
+      input: { path: file },
+    });
+    agent({
+      type: 'tool_call_update',
+      toolCallId: `${profile}-1`,
+      status: 'completed',
+      output: 'ok',
+    });
+    agent({ type: 'turn_end', stopReason: 'end_turn' });
+  };
+
+  state(null, 'DEFINED');
+  state('DEFINED', 'PLANNED');
+  state('PLANNED', 'BUILDING');
+  work(
+    'builder',
+    'Adding the article model and its routes.',
+    'apps/support-desk/src/kb/articles.ts',
+  );
+  if (run.faultInjection !== null)
+    steps.push({ type: 'fault_injected', name: run.faultInjection, label: 'injected by Lathe' });
+  state('BUILDING', 'VERIFYING');
+  for (let attempt = 0; ; attempt++) {
+    const fails = run.faultInjection !== null && (unrepaired || attempt === 0);
+    for (const result of fixtureGates(fails ? 'tenant-isolation' : null))
+      steps.push({ type: 'gate_result', attempt, result });
+    if (!fails) {
+      state('VERIFYING', 'AWAITING_APPROVAL');
+      break;
+    }
+    if (attempt === 3) {
+      state('VERIFYING', 'FAILED');
+      break;
+    }
+    state('VERIFYING', 'REPAIRING');
+    work(
+      'repair',
+      'Restoring the org filter in the ticket query.',
+      'apps/support-desk/src/tickets/list.ts',
+    );
+    state('REPAIRING', 'VERIFYING');
+  }
+  const base = Date.parse(run.createdAt);
+  return steps.map((step, seq) => {
+    const at = new Date(base + seq * 1000).toISOString();
+    return {
+      runId: run.id,
+      seq,
+      at,
+      ...step,
+      ...(step.type === 'agent_event' ? { event: { ...step.event, at } } : {}),
+    };
+  });
+}
+
+/** Runs whose first stream was already cut once (FAKE_ENGINE_DROP_ONCE). */
+const droppedOnce = new Set();
 
 /** token -> { userId, activeOrgId } */
 const sessions = new Map();
@@ -493,6 +633,73 @@ createServer(async (req, res) => {
       runs.push({ orgId: org, startedBy: s.user.id, value });
       return send(res, 201, value);
     }
+  }
+
+  const oneRun = /^\/v1\/runs\/([^/]+)$/.exec(path);
+  if (req.method === 'GET' && oneRun) {
+    if (!need('runs.read')) return;
+    const found = runs.find((x) => x.orgId === org && x.value.id === oneRun[1]);
+    return found ? send(res, 200, found.value) : fail(res, 404, 'not_found', 'not found');
+  }
+
+  // ---- Run event stream (P9-05). FIXTURE: a scripted run, not an Engine run. ----
+  const runEvents = /^\/v1\/runs\/([^/]+)\/events$/.exec(path);
+  if (req.method === 'GET' && runEvents) {
+    if (!need('runs.read')) return;
+    const found = runs.find((x) => x.orgId === org && x.value.id === runEvents[1]);
+    if (!found) return fail(res, 404, 'not_found', 'not found');
+    const header = req.headers['last-event-id'];
+    const raw = url.searchParams.get('after') ?? header;
+    const after = raw === null || raw === undefined ? -1 : Number(raw);
+    if (!Number.isInteger(after) || after < -1)
+      return fail(res, 400, 'bad_request', 'invalid resume id');
+    const unrepaired = specs.some(
+      (x) =>
+        x.orgId === org &&
+        x.value.id === found.value.specId &&
+        String(x.value.title).includes(UNREPAIRED_MARKER),
+    );
+    const script = buildRunScript(found.value, unrepaired);
+    // Like the real Engine: named events, `id: <seq>`, no keepalive comments.
+    res.writeHead(200, {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+    });
+    res.write('retry: 300\n\n');
+    const cutAfter = 7;
+    const cut = process.env.FAKE_ENGINE_DROP_ONCE === '1' && !droppedOnce.has(found.value.id);
+    let timer;
+    let i = after + 1;
+    const pump = () => {
+      const event = script[i];
+      if (event === undefined) {
+        // Like the real Engine, a finished run ends its stream. Otherwise it stays open.
+        if (TERMINAL.includes(found.value.state)) res.end();
+        return;
+      }
+      if (cut && i > cutAfter) {
+        droppedOnce.add(found.value.id);
+        req.socket.destroy();
+        return;
+      }
+      res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      if (event.type === 'state_changed') {
+        // Derived from the script prefix, so a replay or a reconnect never double counts.
+        const repairs = script.slice(0, event.seq + 1).filter((e) => e.to === 'REPAIRING').length;
+        found.value = {
+          ...found.value,
+          state: event.to,
+          repairAttempts: repairs,
+          updatedAt: event.at,
+        };
+      }
+      i += 1;
+      timer = setTimeout(pump, 120);
+    };
+    req.on('close', () => clearTimeout(timer));
+    pump();
+    return;
   }
 
   return fail(res, 404, 'not_found', 'not found');

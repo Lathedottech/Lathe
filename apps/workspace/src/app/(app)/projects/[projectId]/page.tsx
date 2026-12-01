@@ -32,7 +32,15 @@ function specColumns(projectId: string): readonly Column<Spec>[] {
 
 function runColumns(projectId: string, specs: ReadonlyMap<string, Spec>): readonly Column<Run>[] {
   return [
-    { key: 'id', header: 'Run', cell: (r) => <code>{r.id.slice(0, 8)}</code> },
+    {
+      key: 'id',
+      header: 'Run',
+      cell: (r) => (
+        <a href={`/runs/${encodeURIComponent(r.id)}`}>
+          <code>{r.id.slice(0, 8)}</code>
+        </a>
+      ),
+    },
     {
       key: 'spec',
       header: 'Specification',
