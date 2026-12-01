@@ -1,0 +1,43 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-4);
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.card:hover {
+  background: var(--surface-hover);
+}
+.card:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.label {
+  font-size: var(--font-size-sm);
+  color: var(--text-muted);
+}
+.value {
+  font-size: var(--font-size-2xl);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.hint {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+.warning .value {
+  color: var(--status-warning-text);
+}
+.danger .value {
+  color: var(--status-danger-text);
+}

@@ -46,7 +46,7 @@ export function SignInForm() {
           email: String(data.get('email') ?? ''),
           password: String(data.get('password') ?? ''),
         }),
-      () => router.push('/tickets'),
+      () => router.push('/overview'),
     );
   };
   return (
@@ -226,7 +226,7 @@ export function AcceptInvitation({ token }: { token: string }) {
         onClick={() =>
           void run(
             () => callApi('POST', '/v1/invitations/accept', { token }),
-            () => router.push('/tickets'),
+            () => router.push('/overview'),
           )
         }
       >
@@ -237,8 +237,9 @@ export function AcceptInvitation({ token }: { token: string }) {
   );
 }
 
+/** Opens a ticket and goes to it, so the requester sees it was created. */
 export function NewTicketForm({ canSetPriority }: { canSetPriority: boolean }) {
-  const { pending, error, run } = useSubmit();
+  const { router, pending, error, run } = useSubmit();
   const onSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = e.currentTarget;
@@ -250,7 +251,11 @@ export function NewTicketForm({ canSetPriority }: { canSetPriority: boolean }) {
     if (canSetPriority) body['priority'] = String(data.get('priority') ?? 'normal');
     void run(
       () => callApi('POST', '/v1/tickets', body),
-      () => form.reset(),
+      (data) => {
+        form.reset();
+        const id = (data as { id?: unknown } | undefined)?.id;
+        router.push(typeof id === 'string' ? `/tickets/${encodeURIComponent(id)}` : '/tickets');
+      },
     );
   };
   return (
@@ -268,7 +273,9 @@ export function NewTicketForm({ canSetPriority }: { canSetPriority: boolean }) {
           Priority
           <select className={ui.select} name="priority" defaultValue="normal">
             {['low', 'normal', 'high', 'urgent'].map((p) => (
-              <option key={p}>{p}</option>
+              <option key={p} value={p}>
+                {p.charAt(0).toUpperCase() + p.slice(1)}
+              </option>
             ))}
           </select>
         </label>
@@ -314,7 +321,9 @@ export function TicketControls({
             onChange={(e) => void run(() => callApi('PATCH', path, { status: e.target.value }))}
           >
             {['open', 'pending', 'resolved', 'closed'].map((s) => (
-              <option key={s}>{s}</option>
+              <option key={s} value={s}>
+                {s.charAt(0).toUpperCase() + s.slice(1)}
+              </option>
             ))}
           </select>
         </label>
@@ -327,7 +336,9 @@ export function TicketControls({
             onChange={(e) => void run(() => callApi('PATCH', path, { priority: e.target.value }))}
           >
             {['low', 'normal', 'high', 'urgent'].map((p) => (
-              <option key={p}>{p}</option>
+              <option key={p} value={p}>
+                {p.charAt(0).toUpperCase() + p.slice(1)}
+              </option>
             ))}
           </select>
         </label>
