@@ -1,65 +1,33 @@
 # P9-01 final landing page: frontend report
-
-Reassignment: P9-01 moved from B to A on Dec 1 with the human's approval (feature freeze day). Branch `task/P9-01-landing-final` from main `9a0d6ec`.
-
+Rework to the monochrome Lathe reference (`docs/design/reference/lathe-monochrome-reference.webp`). Branch `task/P9-01-landing-final`.
 ## 1. Objective completed
-
-P9-01, partially completed: the page, content, claims and tests are done. Not done: browser screenshots and a Playwright smoke run (no dev server was started, see 6).
-
+P9-01, partially completed: page, content, claims and tests are done. Not done: browser screenshots and a Playwright smoke run (no dev server started).
 ## 2. Files created or modified
-
-- `apps/workspace/src/app/(marketing)/content.ts` (rewritten: new claims, `DEMO_VIDEO_URL`, `SIGN_IN_URL`)
-- `apps/workspace/src/app/(marketing)/page.tsx` (rewritten to the reference look)
-- `apps/workspace/src/app/(marketing)/page.module.css` (rewritten, tokens only, glass and glow via `color-mix`)
-- `apps/workspace/src/app/(marketing)/icons.tsx` (new, line icons)
-- `apps/workspace/src/app/(marketing)/landing.test.tsx` (extended)
-- `apps/workspace/public/brand/lathe-mark.svg` (new)
-- `docs/design/landing-claims.md` (claim ids and statuses updated)
-- `docs/reports/P9-01-frontend.md` (this file)
-
+- `apps/workspace/src/app/(marketing)/{content.ts,page.tsx,page.module.css,icons.tsx,landing.test.tsx}`
+- `apps/workspace/public/brand/lathe-mark.png` (official 3D mark, added); `lathe-mark.svg` (deleted)
+- `docs/design/reference/lathe-monochrome-reference.webp` (added)
+- `docs/design/landing-claims.md`, this report
 Not touched: `(app)` routes, `components/ui/*`, `tokens.css`.
-
 ## 3. Technical decisions
-
-- **Hero mark is a static SVG** drawn from the brand mark, instead of cropping `docs/assets/brand/lathe-logo.png`. Rejected: the PNG is a light banner (1.6 MB) with a white background that names Crew, so it breaks the dark page and the no-Crew rule.
-- **Glass and glow from existing tokens** with `color-mix(in srgb, var(--token) N%, transparent)`. Rejected: new tokens (`tokens.css` is B's) or raw rgba (fails the no-raw-colors test).
-- **Status follows files on `main`, not the merged PR list.** PRs #44, #46, #47, #50 merged into stacked branches. Their files (verify step, fault injection, delivery, attack suite) are not on `main`. Rejected: marking them Built. Verify, Deliver, the Engine and the whole loop are "In review" (PRs #45, #53). Plan, Build, Support Desk, Team Operations, foundation, Kiro integration and the verification gates are Built.
-- **Evidence in a `<details>` per card** so the page stays clean and each claim keeps keyboard-reachable evidence. Rejected: always-visible link lists.
-- **`DEMO_VIDEO_URL = ''`**: the Watch demo button renders only when it is set.
-- Old per-capability cards (`tenant-isolation`, `deny-by-default`, `auth-and-orgs`, `audit-log`, `kiro-sandbox`) were folded into the `platform-foundation` and `platform-kiro` cards, keeping their evidence files.
-- Used the existing `TopNav` and `Badge`; cards are landing-local.
-
-Reference parts used: dark glass cards, violet glow, 3D mark hero, four-step strip with line icons, "Built on one foundation" with two app cards, platform section, Built with Kiro band. Changed for the content rules: no "Solutions", Pricing, Blog, Docs-as-nav, Crew, "production-ready", Watch demo (hidden), footer limited to five links, no numbers or trends.
-
+- **Official PNG via `next/image` with `unoptimized`**, so `src` stays `/brand/lathe-mark.png` and the page stays static. Rejected: the optimizer (needs a runtime image route).
+- **Monochrome from tokens**: white and gray `color-mix` glass and glow, white pill buttons. Rejected: new tokens or raw colors.
+- **"The bug we planted"** is a CSS-only failure card (fog drift and ghost flicker, both off under `prefers-reduced-motion`), labeled "injected by Lathe". Its status chip is the real `workflow-loop` claim (In review), with its "not recorded yet" text. Rejected: a Built chip before P5-07 is recorded.
+- **`platform-engine` replaced by `platform-agents`** (Planner, Builder, Repair; evidence is the three `integrations/kiro/agents/*.json` files, Built). The Engine claim leaves the page; it is still in review in PR #53.
+- "Solutions" is now an allowed nav item and section; the test still forbids pricing, careers, blog and contact links.
 ## 4. Tests executed
-
 ```
-pnpm exec vitest run "apps/workspace/src/app/(marketing)" "apps/workspace/src/styles"
+pnpm exec vitest run "apps/workspace/src/app/(marketing)"
 pnpm --filter "@lathe/workspace" typecheck
 pnpm exec eslint "apps/workspace/src/app/(marketing)"
-pnpm exec prettier --check "apps/workspace/src/app/(marketing)" docs/design/landing-claims.md
+pnpm exec prettier --write "apps/workspace/src/app/(marketing)" docs/design/landing-claims.md
 ```
-
 ## 5. Test results
-
-- vitest: 3 files, 67 tests passed, exit 0 (includes the no-raw-colors and contrast tests in `src/styles`).
-- typecheck: exit 0.
-- eslint: exit 0, no output.
-- prettier: "All matched files use Prettier code style!", exit 0.
-
-New tests: no Crew, no pricing/careers/blog/contact/solutions links, no percentages or counts, honest "has not been recorded yet" text, footer has exactly five links, demo button hidden while the URL is empty, every image has alt and exists in `public/`, `prefers-reduced-motion` present in the CSS, Sign in goes to `/sign-in`.
-
+Vitest: 29 passed (29), exit 0. Typecheck: exit 0. ESLint: exit 0. Prettier applied.
 ## 6. Remaining issues
-
-- Not run: `pnpm build`, Playwright, and screenshots of the page. The visual result is unreviewed in a browser. Contrast uses existing token pairs; the glass mixes were not measured.
-- `/sign-in` is a link to an `(app)` route that this task does not own.
-- Hero mark is an approximation of the brand mark, not the designer's 3D render. Swap `public/brand/lathe-mark.svg` if a transparent export exists.
-- Claims `step-verify`, `step-deliver`, `platform-engine` and `workflow-loop` need updating after #45 and #53 merge. Sign-off column in the claims doc is still "pending".
-
+- No browser capture, so the layout and the glass look are unchecked visually. The shared `Badge` accent tone keeps its violet tint (shared component, not touched).
+- Contrast is by token choice (white and gray on black), not measured on the page.
+- The planted-bug resolution line is mandated copy in the past tense; the chip and the "not recorded yet" line beside it carry the honest status.
 ## 7. Dependencies or blockers
-
-None for this task. Status labels depend on #45 and #53.
-
+None.
 ## 8. Recommended next task
-
-Record P5-07 (real end-to-end run), then move the four claims above to Built and add a real capture to the page.
+Screenshots and Playwright smoke (P9-01 evidence), then the sign-off column in `landing-claims.md`.

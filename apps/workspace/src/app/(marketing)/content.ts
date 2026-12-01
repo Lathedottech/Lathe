@@ -44,11 +44,14 @@ export function evidenceUrl(evidence: string): string {
 }
 
 export const HERO = {
-  badge: 'Mini Software Factory',
-  title: 'Lathe lets AI agents build code, but never lets them grade it.',
-  lead: 'Kiro agents plan, build and repair features in locked-down sandboxes. The Factory Engine checks every change independently, and a human approves the pull request.',
-  notice:
-    'Pre-alpha, built for Kiroween 2026. Each part below says whether it is built, in review or planned.',
+  pill: 'Agentic Software Factory · Pre-alpha · Kiroween 2026',
+  title: 'Lathe: your Mini Software Factory',
+  sub: 'Build, verify and deliver applications with AI agents.',
+  lead: 'An agent writes the code. Lathe verifies it with deterministic gates the agent cannot edit, and a human approves what ships.',
+  notice: 'Each part below says whether it is built, in review or planned.',
+  metaTitle: 'Lathe, Mini Software Factory',
+  metaDescription:
+    'Lathe, Mini Software Factory. Build, verify and deliver applications with AI agents. Deterministic gates the agent cannot edit, and a human approves what ships.',
 } as const;
 
 export type StepIcon = 'specify' | 'build' | 'verify' | 'deliver';
@@ -152,7 +155,7 @@ export const APPS: readonly Claim[] = [
   },
 ];
 
-export type PlatformIcon = 'foundation' | 'kiro' | 'verification' | 'engine';
+export type PlatformIcon = 'foundation' | 'kiro' | 'verification' | 'agents';
 
 export interface PlatformClaim extends Claim {
   readonly icon: PlatformIcon;
@@ -175,7 +178,7 @@ export const PLATFORM: readonly PlatformClaim[] = [
   {
     id: 'platform-kiro',
     icon: 'kiro',
-    title: 'Kiro integration',
+    title: 'Kiro Integration',
     text: 'Kiro CLI over the Agent Client Protocol in a hardened container: no root, no added capabilities, read-only file system, egress allow-list, no MCP servers.',
     status: 'built',
     evidence: [
@@ -189,7 +192,7 @@ export const PLATFORM: readonly PlatformClaim[] = [
     id: 'platform-verification',
     icon: 'verification',
     title: 'Verification',
-    text: 'Gates agents cannot edit: protected paths, build and test integrity, tenant isolation, and the RBAC matrix with deny-by-default.',
+    text: 'Deterministic gates agents cannot edit: protected paths, build and test integrity, tenant isolation, and the RBAC matrix with deny-by-default.',
     status: 'built',
     evidence: [
       'packages/verification-harness/src/gates/protected-paths.ts',
@@ -198,16 +201,15 @@ export const PLATFORM: readonly PlatformClaim[] = [
     ],
   },
   {
-    id: 'platform-engine',
-    icon: 'engine',
-    title: 'Factory Engine',
-    text: 'Run state machine, hash-chained evidence, content-bound approvals and the API are on main. The composition root that wires a full run is in review.',
-    status: 'in-progress',
+    id: 'platform-agents',
+    icon: 'agents',
+    title: 'Agent Roles',
+    text: 'A Planner drafts the task plan, a Builder changes code, and a Repair agent fixes failures from gate evidence. Each role has its own profile and write paths.',
+    status: 'built',
     evidence: [
-      `${REPO_URL}/pull/53`,
-      'services/factory-engine/src/orchestrator/state-machine.ts',
-      'services/factory-engine/src/evidence/chain.ts',
-      'services/factory-engine/src/approvals/approvals.ts',
+      'integrations/kiro/agents/planner.json',
+      'integrations/kiro/agents/builder.json',
+      'integrations/kiro/agents/repair.json',
     ],
   },
 ];
@@ -215,17 +217,27 @@ export const PLATFORM: readonly PlatformClaim[] = [
 export const KIRO: Claim = {
   id: 'kiro-dev-time',
   title: 'Built with Kiro',
-  text: 'Lathe is built by Kiro agents, each limited to the folders it owns, guided by steering files and specs in the repository.',
+  text: 'Lathe is built with Kiro: specs, steering files, hooks and custom agents, each agent limited to the folders it owns. All of it is in the repository.',
   status: 'built',
   evidence: ['.kiro/agents', '.kiro/steering', '.kiro/specs', 'docs/kiro-usage.md'],
 };
 
 export const NAV = [
   { href: '#product', label: 'Product' },
-  { href: '#how-it-works', label: 'How it works' },
-  { href: '#architecture', label: 'Architecture' },
+  { href: '#solutions', label: 'Solutions' },
+  { href: '#platform', label: 'Platform' },
+  { href: `${REPO_URL}/blob/main/README.md`, label: 'Docs' },
   { href: REPO_URL, label: 'GitHub' },
 ] as const;
+
+/** The planted-bug section. Illustrates the demo scenario (P5-07); its status is WORKFLOW's. */
+export const PLANTED = {
+  gate: 'tenant-isolation gate',
+  scare: "Boo. Org B can read Org A's tickets.",
+  label: 'injected by Lathe',
+  resolution:
+    'The tenant-isolation gate caught it. Kiro repaired it. A fresh verifier passed. A human approved the draft PR.',
+} as const;
 
 export const SIGN_IN_URL = '/sign-in';
 

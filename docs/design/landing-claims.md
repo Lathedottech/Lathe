@@ -9,7 +9,7 @@ Status values:
 
 Not allowed on the page: pricing, invented numbers or metrics, "production ready", deployment claims, Kiro Crew (a development tool, not a product feature), screenshots that are not real captures, a "Watch demo" button before `DEMO_VIDEO_URL` is set.
 
-Hero line (not a capability claim, states the design): "Lathe lets AI agents build code, but never lets them grade it." It is backed by `step-verify` and `platform-verification`: the Engine runs the gates in a fresh container, and the protected-path gate rejects agent patches to the harness.
+Hero (not a capability claim, states the design): "Lathe: your Mini Software Factory. Build, verify and deliver applications with AI agents. An agent writes the code. Lathe verifies it with deterministic gates the agent cannot edit, and a human approves what ships." It is backed by `step-verify` and `platform-verification`: the Engine runs the gates in a fresh container, and the protected-path gate rejects agent patches to the harness.
 
 | Claim id | Section | Status | Evidence | Sign-off |
 |---|---|---|---|---|
@@ -17,13 +17,13 @@ Hero line (not a capability claim, states the design): "Lathe lets AI agents bui
 | `step-build` | How it works | Built and tested | `services/factory-engine/src/pipeline/build.ts`, `build.test.ts`, `integrations/kiro/src/sandbox/docker-sandbox.ts` | pending |
 | `step-verify` | How it works | In review | PR #45 (verify step, repair loop, fault injection). Harness `runner.ts` and the tenant-isolation suite are on `main` | pending |
 | `step-deliver` | How it works | In review | PR #53 (delivery behind an Engine port, composition root), `docs/architecture/06-github-delivery.md` | pending |
-| `workflow-loop` | How it works | In review | PR #45, PR #53, `docs/architecture/05-verification-repair-loop.md`. A real end-to-end run (P5-07) is not recorded; the page says so | pending |
-| `app-support-desk` | Built on one foundation | Built and tested | `apps/support-desk/src/server/app.integration.test.ts`, `src/sla/sla.test.ts`, `docs/reports/P6-05-frontend.md` | pending |
-| `app-team-operations` | Built on one foundation | Built and tested | `apps/team-operations/src/server/app.integration.test.ts`, `docs/reports/P7-02-backend.md`, `docs/reports/P7-04-frontend.md` | pending |
+| `workflow-loop` | The bug we planted | In review | PR #45, PR #53, `docs/architecture/05-verification-repair-loop.md`. A real end-to-end run (P5-07) is not recorded; the page says so | pending |
+| `app-support-desk` | Solutions | Built and tested | `apps/support-desk/src/server/app.integration.test.ts`, `src/sla/sla.test.ts`, `docs/reports/P6-05-frontend.md` | pending |
+| `app-team-operations` | Solutions | Built and tested | `apps/team-operations/src/server/app.integration.test.ts`, `docs/reports/P7-02-backend.md`, `docs/reports/P7-04-frontend.md` | pending |
 | `platform-foundation` | The Lathe platform | Built and tested | `packages/application-foundation/migrations/0002_tenancy_rls.sql`, `src/tenancy/tenancy.integration.test.ts`, `src/authz/authz.integration.test.ts`, `src/audit/audit.ts` | pending |
 | `platform-kiro` | The Lathe platform | Built and tested | `integrations/kiro/src/adapter.ts`, `src/sandbox/docker-args.test.ts`, `agents/builder.json`, `docs/spikes/kiro-acp.md` | pending |
 | `platform-verification` | The Lathe platform | Built and tested | `packages/verification-harness/src/gates/protected-paths.ts`, `suites/tenant-isolation/tenant-isolation.test.ts`, `suites/rbac/rbac.test.ts`. The property-based suite and the secret scan and dependency audit gate are in review (PR #49) and are not claimed | pending |
-| `platform-engine` | The Lathe platform | In review | PR #53 (composition root); run state machine, evidence chain and approvals are on `main` | pending |
+| `platform-agents` | The Lathe platform | Built and tested | `integrations/kiro/agents/planner.json`, `builder.json`, `repair.json` | pending |
 | `kiro-dev-time` | Built with Kiro | Built and tested | `.kiro/agents`, `.kiro/steering`, `.kiro/specs`, `docs/kiro-usage.md` | pending |
 
 ## Notes for the sign-off
@@ -31,7 +31,8 @@ Hero line (not a capability claim, states the design): "Lathe lets AI agents bui
 - Status follows the files on `main` at `9a0d6ec`, not the list of merged pull requests: several merged PRs (#44, #46, #47, #50) landed in stacked branches and reach `main` only through #45 and #53.
 - The ghost line near the Verify step ("Boo. If an agent drops the tenant filter, Lathe catches it.") is a joke around a real behavior: the tenant-isolation gate in `packages/verification-harness/suites/tenant-isolation/`. The labeled injected-bug demo (`injected by Lathe`) is not claimed on the page until P5-07 is recorded.
 - `step-verify` and `step-deliver` move to Built when #45 and #53 merge. `workflow-loop` moves when P5-07 has a recorded real run.
-- The hero mark is a vector drawing based on the brand mark (`apps/workspace/public/brand/lathe-mark.svg`). The brand banner in `docs/assets/brand/lathe-logo.png` is a light-background image that also names Crew, so it is not used on the dark page.
+- The "The bug we planted" card is an illustration of the demo scenario (P5-07), labeled "injected by Lathe", and carries the real status of `workflow-loop` (In review). The page never says Built until a real run is recorded.
+- The mark is the official 3D mark (`apps/workspace/public/brand/lathe-mark.png`); the hand-drawn SVG was removed. The brand banner in `docs/assets/brand/lathe-logo.png` is a light-background image that also names Crew, so it is not used on the dark page.
 
 ## Sections not on the page yet
 

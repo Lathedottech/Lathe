@@ -66,11 +66,12 @@ export function Icon({ name }: { name: IconName }) {
           <path d="M12 3 5 6v5c0 4.500 3 8 7 10 4-2 7-5.500 7-10V6z" />
         </svg>
       );
-    case 'engine':
+    case 'agents':
+    case 'operations':
       return (
         <svg {...common}>
-          <circle cx="12" cy="12" r="3" />
-          <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100" />
+          <circle cx="12" cy="8" r="3" />
+          <path d="M6 20a6 6 0 0 1 12 0M4 11a2.500 2.500 0 1 1 3-2.500M20 11a2.500 2.500 0 1 0-3-2.500" />
         </svg>
       );
     case 'support-desk':
@@ -79,13 +80,6 @@ export function Icon({ name }: { name: IconName }) {
           <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
           <path d="M4 14h3v5H5a1 1 0 0 1-1-1zM20 14h-3v5h2a1 1 0 0 0 1-1z" />
           <path d="M17 19c0 1.500-2 2-5 2" />
-        </svg>
-      );
-    case 'operations':
-      return (
-        <svg {...common}>
-          <circle cx="12" cy="8" r="3" />
-          <path d="M6 20a6 6 0 0 1 12 0M4 11a2.500 2.500 0 1 1 3-2.500M20 11a2.500 2.500 0 1 0-3-2.500" />
         </svg>
       );
     case 'arrow':
