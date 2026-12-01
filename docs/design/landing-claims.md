@@ -29,9 +29,9 @@ Hero (not a capability claim, states the design): "Lathe: your Mini Software Fac
 ## Notes for the sign-off
 
 - Status follows the files on `main` at `9a0d6ec`, not the list of merged pull requests: several merged PRs (#44, #46, #47, #50) landed in stacked branches and reach `main` only through #45 and #53.
-- The ghost line near the Verify step ("Boo. If an agent drops the tenant filter, Lathe catches it.") is a joke around a real behavior: the tenant-isolation gate in `packages/verification-harness/suites/tenant-isolation/`. The labeled injected-bug demo (`injected by Lathe`) is not claimed on the page until P5-07 is recorded.
+- The ghost in "The bug we planted" is a hand-drawn joke around a real behavior: the tenant-isolation gate in `packages/verification-harness/suites/tenant-isolation/`. The labeled injected-bug demo (`injected by Lathe`) is not claimed on the page until P5-07 is recorded.
 - `step-verify` and `step-deliver` move to Built when #45 and #53 merge. `workflow-loop` moves when P5-07 has a recorded real run.
-- The "The bug we planted" card is an illustration of the demo scenario (P5-07), labeled "injected by Lathe", and carries the real status of `workflow-loop` (In review). The page never says Built until a real run is recorded.
+- The "The bug we planted" card (with its timeline and the line "This is the demo loop. A full run with real Kiro is being recorded.") is an illustration of the demo scenario (P5-07), labeled "injected by Lathe", and the real status of `workflow-loop` (In review) is in the Status strip. Per-card status chips and evidence toggles are gone: the Status strip lists each part by status and links to its first evidence item. The Built with Kiro band shows no Kiro logo because no official logo file is in `apps/workspace/public/brand/`. The page never says Built until a real run is recorded.
 - The mark is the official 3D mark (`apps/workspace/public/brand/lathe-mark.png`); the hand-drawn SVG was removed. The brand banner in `docs/assets/brand/lathe-logo.png` is a light-background image that also names Crew, so it is not used on the dark page.
 
 ## Sections not on the page yet

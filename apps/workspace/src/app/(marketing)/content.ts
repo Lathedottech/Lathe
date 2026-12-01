@@ -30,6 +30,13 @@ export interface Claim {
   readonly evidence: readonly string[];
 }
 
+/** Short labels for the status strip. */
+export const STATUS_SHORT: Readonly<Record<ClaimStatus, string>> = {
+  built: 'Built',
+  'in-progress': 'In review',
+  planned: 'Planned',
+};
+
 export const STATUS_LABEL: Readonly<Record<ClaimStatus, string>> = {
   built: 'Built and tested',
   'in-progress': 'In review',
@@ -48,7 +55,6 @@ export const HERO = {
   title: 'Lathe: your Mini Software Factory',
   sub: 'Build, verify and deliver applications with AI agents.',
   lead: 'An agent writes the code. Lathe verifies it with deterministic gates the agent cannot edit, and a human approves what ships.',
-  notice: 'Each part below says whether it is built, in review or planned.',
   metaTitle: 'Lathe, Mini Software Factory',
   metaDescription:
     'Lathe, Mini Software Factory. Build, verify and deliver applications with AI agents. Deterministic gates the agent cannot edit, and a human approves what ships.',
@@ -125,10 +131,6 @@ export const WORKFLOW: Claim = {
     'docs/architecture/05-verification-repair-loop.md',
   ],
 };
-
-/** A small joke that names a real behavior (docs/design/landing-claims.md). */
-export const GHOST_LINE =
-  'Boo. If an agent drops the tenant filter, Lathe catches it. Tenant isolation is checked by a gate the agent cannot edit.';
 
 export const APPS: readonly Claim[] = [
   {
@@ -235,8 +237,13 @@ export const PLANTED = {
   gate: 'tenant-isolation gate',
   scare: "Boo. Org B can read Org A's tickets.",
   label: 'injected by Lathe',
-  resolution:
-    'The tenant-isolation gate caught it. Kiro repaired it. A fresh verifier passed. A human approved the draft PR.',
+  timeline: [
+    'Gate caught it',
+    'Kiro repaired it',
+    'Fresh verifier passed',
+    'Human approved the draft PR',
+  ],
+  honest: 'This is the demo loop. A full run with real Kiro is being recorded.',
 } as const;
 
 export const SIGN_IN_URL = '/sign-in';
