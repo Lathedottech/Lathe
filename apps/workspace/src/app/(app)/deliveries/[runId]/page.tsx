@@ -41,7 +41,10 @@ async function DeliveryDetail({ runId }: { readonly runId: string }) {
 
   return (
     <>
-      <PageHeader title={`Delivery of run ${r.id.slice(0, 8)}`} />
+      <PageHeader
+        title={`Delivery of run ${r.id.slice(0, 8)}`}
+        hint="Draft only. Review the evidence, then merge on GitHub yourself."
+      />
       <p>
         <a href={`/runs/${encodeURIComponent(r.id)}`}>Back to the live run</a>
         {' · '}

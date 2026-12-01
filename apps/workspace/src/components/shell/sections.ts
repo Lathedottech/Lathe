@@ -12,7 +12,7 @@ export interface Section {
 }
 
 export const SECTIONS: readonly Section[] = [
-  { href: '/overview', label: 'Overview', permission: 'overview.read' },
+  { href: '/overview', label: 'Workspace', permission: 'overview.read' },
   { href: '/projects', label: 'Projects', permission: 'projects.read' },
   { href: '/specifications', label: 'Specifications', permission: 'specs.read' },
   { href: '/runs', label: 'Factory Runs', permission: 'runs.read' },

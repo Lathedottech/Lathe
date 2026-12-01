@@ -7,7 +7,10 @@ export const metadata: Metadata = { title: 'Specifications' };
 export default function SpecificationsPage() {
   return (
     <SectionGuard href="/specifications">
-      <PageHeader title="Specifications" />
+      <PageHeader
+        title="Specifications"
+        hint="Specifications live in projects. Open one to write yours."
+      />
       <EmptyState
         title="Specifications live in a project"
         description="Open a project to write, submit and review its specifications."

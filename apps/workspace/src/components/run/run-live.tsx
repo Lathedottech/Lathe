@@ -16,6 +16,7 @@ import {
   type Stage,
 } from '../../lib/run-view';
 import { GATE_LABEL } from '../../lib/gate-labels';
+import { Ghost, runGhostLine } from '../ghost';
 import { Card, CodeBlock, StatusChip } from '../ui';
 import styles from './run.module.css';
 
@@ -179,11 +180,17 @@ export function RunLive({ runId, createStream = defaultCreate }: RunLiveProps) {
   const stages = stagesOf(view);
   const agent = activeAgent(view.state);
   const log = agentLogText(view);
+  const ghost = runGhostLine(view);
   const live =
     connection === 'live' || connection === 'reconnecting' || connection === 'connecting';
 
   return (
     <div className={styles.stack}>
+      <Ghost
+        message={ghost.line}
+        tone={ghost.boo ? 'boo' : 'guide'}
+        {...(ghost.boo && view.fault !== null ? { label: view.fault.label } : {})}
+      />
       <p role="status" className={styles.connection} data-connection={connection}>
         {CONNECTION_TEXT[connection]}
         {connection === 'closed' && !isTerminalState(view.state) && (

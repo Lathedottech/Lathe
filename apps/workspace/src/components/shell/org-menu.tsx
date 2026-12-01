@@ -38,7 +38,7 @@ export function OrgMenu({ memberships, activeOrgId }: OrgMenuProps) {
   };
 
   return (
-    <div className={styles.menu}>
+    <div className={styles.orgMenu}>
       <label htmlFor={id} className={styles.menuLabel}>
         Organization
       </label>

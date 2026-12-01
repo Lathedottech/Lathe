@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { EngineFailure } from '../../lib/engine';
 import { requireSession } from '../../lib/engine-server';
+import { Ghost } from '../ghost';
 import { EmptyState, ErrorState } from '../ui';
 import { SECTIONS } from './sections';
 import styles from './shell.module.css';
@@ -31,13 +32,16 @@ export function FailureState({ failure }: { readonly failure: EngineFailure }) {
 export interface PageHeaderProps {
   readonly title: string;
   readonly lede?: string;
+  /** The ghost guide's one line: the next action on this screen, from real state. */
+  readonly hint?: string;
 }
 
-export function PageHeader({ title, lede }: PageHeaderProps) {
+export function PageHeader({ title, lede, hint }: PageHeaderProps) {
   return (
     <div className={styles.pageHeader}>
       <h1>{title}</h1>
       {lede !== undefined && <p className={styles.lede}>{lede}</p>}
+      {hint !== undefined && <Ghost message={hint} />}
     </div>
   );
 }

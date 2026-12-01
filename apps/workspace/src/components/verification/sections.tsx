@@ -51,6 +51,7 @@ function FindingList({ findings }: { readonly findings: readonly Finding[] }) {
 }
 
 export function KeyResults({ report }: { readonly report: VerificationReport }) {
+  const injected = report.faultInjection;
   return (
     <div className={styles.key} data-testid="key-results">
       {KEY_GATES.map((id) => {
@@ -63,6 +64,13 @@ export function KeyResults({ report }: { readonly report: VerificationReport }) 
             {gate.status === 'not_run' && (
               <span className={styles.muted}>Not run: an earlier gate did not pass.</span>
             )}
+            {id === 'tenant-isolation' &&
+              injected !== null &&
+              (gate.status === 'failed' || gate.status === 'error') && (
+                <span className={styles.fault} data-testid="key-fault">
+                  {injected.name} ({injected.label})
+                </span>
+              )}
             {gate.findings.length > 0 && <FindingList findings={gate.findings} />}
           </div>
         );
@@ -228,13 +236,21 @@ export function PatchSection({
   view,
   title,
   hash,
+  injectedFault,
 }: {
   readonly view: PatchView;
   readonly title: string;
   readonly hash: HashCheck;
+  /** The run's demo fault when this patch is the one it was injected into (the build patch). */
+  readonly injectedFault?: { readonly name: string; readonly label: string } | null;
 }) {
   return (
     <Card title={title} level={3}>
+      {injectedFault !== null && injectedFault !== undefined && (
+        <p className={styles.fault} data-testid="patch-fault">
+          Demo fault {injectedFault.name} ({injectedFault.label})
+        </p>
+      )}
       <dl className={styles.meta}>
         <dt>Base commit</dt>
         <dd>

@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import { SideNav } from '../ui';
+import { SectionIcon } from './icons';
 import type { Section } from './sections';
 
 /** Sidebar with the current section marked. Sections are already filtered on the server. */
@@ -11,7 +12,12 @@ export function ShellNav({ sections }: { readonly sections: readonly Section[] }
     <SideNav
       label="Workspace"
       current={pathname}
-      items={sections.map((s) => ({ href: s.href, label: s.label }))}
+      plain
+      items={sections.map((s) => ({
+        href: s.href,
+        label: s.label,
+        icon: <SectionIcon href={s.href} />,
+      }))}
     />
   );
 }
