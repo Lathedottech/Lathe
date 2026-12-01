@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import type { Project } from '@lathe/shared-contracts';
+import { CreateProjectForm } from '../../../components/project';
 import { FailureState, PageHeader, SectionGuard } from '../../../components/shell';
-import { EmptyState, Table, type Column } from '../../../components/ui';
+import { Card, EmptyState, Table, type Column } from '../../../components/ui';
 import { engineGet } from '../../../lib/engine';
-import { engineContext } from '../../../lib/engine-server';
+import { engineContext, requireSession } from '../../../lib/engine-server';
 
 export const metadata: Metadata = { title: 'Projects' };
 
@@ -45,6 +46,17 @@ async function ProjectList() {
   );
 }
 
+async function CreateProject() {
+  const session = await requireSession();
+  // A hint only: the Engine checks `projects.create` on the request.
+  if (!session.ok || !session.me.permissions.includes('projects.create')) return null;
+  return (
+    <Card title="Create a project" level={2}>
+      <CreateProjectForm />
+    </Card>
+  );
+}
+
 export default function ProjectsPage() {
   return (
     <SectionGuard href="/projects">
@@ -53,6 +65,7 @@ export default function ProjectsPage() {
         lede="Apps that Lathe builds and verifies in this organization."
       />
       <ProjectList />
+      <CreateProject />
     </SectionGuard>
   );
 }
