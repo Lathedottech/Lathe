@@ -1,0 +1,64 @@
+.ghost {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  max-width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--glass-border, var(--border-default));
+  border-radius: var(--radius-lg);
+  background-color: var(--surface-sunken);
+  background-image: var(--glass-bg, none);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+
+.figure {
+  flex: none;
+  color: var(--text-primary);
+  animation: float 4s ease-in-out infinite;
+}
+
+.message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.label {
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--status-danger-text);
+  border-radius: var(--radius-pill);
+  color: var(--status-danger-text);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-medium);
+  line-height: 1.7;
+}
+
+.boo {
+  border-radius: var(--radius-lg);
+  border-color: var(--status-danger-text);
+  background-color: var(--status-danger-bg);
+  color: var(--text-primary);
+}
+
+.boo .figure {
+  color: var(--status-danger-text);
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .figure {
+    animation: none;
+  }
+}

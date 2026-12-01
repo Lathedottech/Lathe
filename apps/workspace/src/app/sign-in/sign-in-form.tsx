@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { postJson } from '../../components/shell/browser-api';
 import { Button, TextField } from '../../components/ui';
+import { signInErrorMessage } from './sign-in-errors';
 import styles from './sign-in.module.css';
 
 /** Better Auth email sign-in on the Engine (`POST /auth/sign-in/email`, proxied same-origin). */
@@ -23,7 +24,7 @@ export function SignInForm() {
     });
     setPending(false);
     if (!r.ok) {
-      setError(r.message);
+      setError(signInErrorMessage(r.status, r.code));
       return;
     }
     router.replace('/projects');
@@ -45,8 +46,8 @@ export function SignInForm() {
           {error}
         </p>
       )}
-      <Button type="submit" variant="primary" busy={pending}>
-        Sign in
+      <Button type="submit" variant="primary" busy={pending} className={styles.submit}>
+        {pending ? 'Signing in…' : 'Sign in'}
       </Button>
     </form>
   );

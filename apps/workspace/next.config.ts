@@ -14,6 +14,8 @@ const engine = parseEngineUrl(process.env['LATHE_ENGINE_URL']);
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // No floating Next.js dev badge over the Workspace.
+  devIndicators: false,
   // No `X-Powered-By: Next.js` header.
   poweredByHeader: false,
   // Hide the dev-mode badge (local demo).

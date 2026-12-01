@@ -85,4 +85,34 @@ export const PAIRS: readonly ContrastPair[] = [
   { fg: '--diff-remove-text', bg: '--diff-remove-bg', min: 4.5, use: 'diff removed line' },
   { fg: '--border-strong', bg: '--surface-page', min: 3, use: 'form control border' },
   { fg: '--border-strong', bg: '--surface-raised', min: 3, use: 'form control border on card' },
+  // Monochrome theme (`.theme-mono`, P9-10). `--mono-glass-top` is the brightest point of a glass card.
+  ...['--mono-page', '--mono-raised', '--mono-sunken', '--mono-hover', '--mono-glass-top'].flatMap(
+    (bg) =>
+      [
+        { fg: '--text-primary', bg, min: 4.5, use: 'mono: body text' },
+        { fg: '--text-secondary', bg, min: 4.5, use: 'mono: secondary text' },
+        { fg: '--text-muted', bg, min: 4.5, use: 'mono: muted text' },
+        { fg: '--color-gray-200', bg, min: 4.5, use: 'mono: links, active nav' },
+        { fg: '--color-white', bg, min: 3, use: 'mono: focus ring' },
+        { fg: '--border-strong', bg, min: 3, use: 'mono: form control border' },
+      ] as const,
+  ),
+  { fg: '--text-primary', bg: '--mono-active', min: 4.5, use: 'mono: active nav, role pill' },
+  { fg: '--color-gray-200', bg: '--mono-active', min: 4.5, use: 'mono: accent text on active' },
+  { fg: '--mono-on-action', bg: '--mono-action', min: 4.5, use: 'mono: primary button' },
+  { fg: '--mono-on-action', bg: '--mono-action-hover', min: 4.5, use: 'mono: primary hover' },
+  { fg: '--text-primary', bg: '--mono-secondary', min: 4.5, use: 'mono: secondary button' },
+  { fg: '--text-primary', bg: '--mono-secondary-hover', min: 4.5, use: 'mono: secondary hover' },
+  {
+    fg: '--status-success-text',
+    bg: '--mono-glass-top',
+    min: 4.5,
+    use: 'mono: status text on glass',
+  },
+  {
+    fg: '--status-danger-text',
+    bg: '--mono-glass-top',
+    min: 4.5,
+    use: 'mono: status text on glass',
+  },
 ];

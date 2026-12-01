@@ -14,6 +14,8 @@ export interface SideNavProps {
   /** The current path; the matching item gets `aria-current="page"`. */
   readonly current: string;
   readonly collapsed?: boolean;
+  /** No panel chrome: the parent provides the background (Workspace sidebar). */
+  readonly plain?: boolean;
   readonly className?: string;
 }
 
@@ -26,9 +28,19 @@ function isCurrent(href: string, current: string): boolean {
  * screen readers work without script. Collapsed shows icons with the label kept
  * for screen readers.
  */
-export function SideNav({ label, items, current, collapsed = false, className }: SideNavProps) {
+export function SideNav({
+  label,
+  items,
+  current,
+  collapsed = false,
+  plain = false,
+  className,
+}: SideNavProps) {
   return (
-    <nav aria-label={label} className={cx(styles.side, collapsed && styles.collapsed, className)}>
+    <nav
+      aria-label={label}
+      className={cx(styles.side, collapsed && styles.collapsed, plain && styles.plain, className)}
+    >
       <ul className={styles.list}>
         {items.map((item) => {
           const active = isCurrent(item.href, current);

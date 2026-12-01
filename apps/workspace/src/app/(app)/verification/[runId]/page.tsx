@@ -7,6 +7,7 @@ import {
   ReportCard,
 } from '../../../../components/verification';
 import verification from '../../../../components/verification/verification.module.css';
+import { BOO_LINE, Ghost, isFaultCaught } from '../../../../components/ghost';
 import { FailureState, PageHeader, SectionGuard } from '../../../../components/shell';
 import { Card, EmptyState, StatusChip } from '../../../../components/ui';
 import { collectPages } from '../../../../lib/collect-pages';
@@ -65,6 +66,9 @@ async function VerificationDetail({ runId }: { readonly runId: string }) {
   );
   const chain = evidenceResult.ok ? checkEvidenceChain(evidenceResult.items, runId) : null;
   const latest = reports.at(-1);
+  const caught = reports.some((x) =>
+    isFaultCaught({ gates: x.gates, faultInjected: x.faultInjection !== null }),
+  );
   const mode =
     r.faultInjection !== null
       ? `Demo run with the fault ${r.faultInjection} (${FAULT_LABEL})`
@@ -76,6 +80,19 @@ async function VerificationDetail({ runId }: { readonly runId: string }) {
   return (
     <>
       <PageHeader title={`Verification of run ${r.id.slice(0, 8)}`} lede={`${mode}.`} />
+      {caught && latest?.overall !== 'passed' ? (
+        <Ghost tone="boo" message={BOO_LINE} label={FAULT_LABEL} />
+      ) : (
+        <Ghost
+          message={
+            latest === undefined
+              ? 'No gate has reported yet. Results appear here when the Engine records them.'
+              : caught
+                ? 'The tenant-isolation gate caught the fault, the repair held, and a fresh verifier passed it.'
+                : 'Every result below came from a fresh verifier, not from the agent.'
+          }
+        />
+      )}
       <p>
         <a href={base}>Back to the live run</a>
         {' · '}
@@ -139,6 +156,11 @@ async function VerificationDetail({ runId }: { readonly runId: string }) {
                 view={p.view}
                 title={patchTitle(p.attempt)}
                 hash={p.hash}
+                injectedFault={
+                  p.attempt === 0 && r.faultInjection !== null
+                    ? { name: r.faultInjection, label: FAULT_LABEL }
+                    : null
+                }
               />
             ))
           )}

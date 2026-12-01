@@ -42,6 +42,7 @@ export default function AgentsPage() {
       <PageHeader
         title="Agents"
         lede="Runtime agents run only inside a sandbox during a factory run. They cannot record a verification result."
+        hint="These are the profiles Lathe can send into a sandbox. None of them grades its own work."
       />
       <AgentList />
     </SectionGuard>
