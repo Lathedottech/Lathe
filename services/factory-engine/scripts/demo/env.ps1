@@ -42,3 +42,5 @@ if (-not $env:LATHE_GITHUB_TOKEN) {
 }
 # Workspace
 $env:LATHE_ENGINE_URL = 'http://127.0.0.1:4000'
+# Applications links: the Workspace has no config for them yet (note for B).
+

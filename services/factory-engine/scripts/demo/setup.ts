@@ -89,10 +89,19 @@ try {
       .select({ id: projects.id })
       .from(projects)
       .where(and(eq(projects.orgId, id), eq(projects.slug, 'support-desk')));
-    if (found) return false;
+    if (found) {
+      await tx
+        .update(projects)
+        .set({ repoOwner: 'Lathedottech', repoName: 'Lathe' })
+        .where(and(eq(projects.orgId, id), eq(projects.slug, 'support-desk')));
+      return false;
+    }
     await tx
       .insert(projects)
-      .values({ orgId: id, name: 'Support Desk', slug: 'support-desk', targetApp: 'support-desk' });
+      .values({ orgId: id, name: 'Support Desk', slug: 'support-desk', targetApp: 'support-desk',
+        repoOwner: 'Lathedottech',
+        repoName: 'Lathe',
+      });
     return true;
   });
   console.log(created ? 'created project Support Desk' : 'project Support Desk already exists');

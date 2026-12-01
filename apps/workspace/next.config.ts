@@ -16,6 +16,8 @@ const config: NextConfig = {
   reactStrictMode: true,
   // No `X-Powered-By: Next.js` header.
   poweredByHeader: false,
+  // Hide the dev-mode badge (local demo).
+  devIndicators: false,
   // Workspace types come from shared-contracts as TypeScript source.
   transpilePackages: ['@lathe/shared-contracts'],
   // shared-contracts imports `./x.js` for `./x.ts` (NodeNext). Turbopack does not map the
