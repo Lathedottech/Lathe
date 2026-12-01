@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALL_CLAIMS, DEMO_VIDEO_URL, HERO, REPO_URL } from './content';
+import { ALL_CLAIMS, DEMO_VIDEO_URL, HERO, REPO_URL, evidenceUrl } from './content';
 import LandingPage from './page';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -96,9 +96,21 @@ describe('content rules', () => {
 
   it('shows the status of every claim', () => {
     render(<LandingPage />);
-    const shown = document.querySelectorAll('[data-status]');
-    // One badge per claim.
+    const shown = [...document.querySelectorAll('#status [data-status]')];
+    // One entry per claim, each linking to its first evidence item.
     expect(shown.length).toBe(ALL_CLAIMS.length);
+    expect(document.querySelectorAll('[data-status]').length).toBe(ALL_CLAIMS.length);
+    const wrong = ALL_CLAIMS.filter((c) => {
+      const group = document.querySelector(`#status [data-group="${c.status}"]`);
+      const hrefs = [...(group?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'));
+      return !hrefs.includes(evidenceUrl(c.evidence[0] ?? ''));
+    }).map((c) => c.id);
+    expect(wrong).toEqual([]);
+  });
+
+  it('has no per-card evidence toggles', () => {
+    render(<LandingPage />);
+    expect(document.querySelectorAll('details').length).toBe(0);
   });
 
   it('has the hero title as the only h1', () => {
@@ -209,15 +221,32 @@ describe('planted bug section', () => {
     const text = pageText();
     expect(text).toContain("Boo. Org B can read Org A's tickets.");
     expect(text).toContain('injected by Lathe');
-    expect(text).toContain('A human approved the draft PR.');
-    expect(document.querySelector('#planted-bug [data-status="in-progress"]')).not.toBeNull();
+    for (const step of ['Gate caught it', 'Kiro repaired it', 'Fresh verifier passed']) {
+      expect(text).toContain(step);
+    }
+    expect(text).toContain('Human approved the draft PR');
+    expect(text).toContain('This is the demo loop. A full run with real Kiro is being recorded.');
+    // The honest status of the whole loop is in the status strip.
+    expect(document.querySelector('#status [data-status="in-progress"]')).not.toBeNull();
   });
 
-  it('disables the fog and flicker under reduced motion', () => {
+  it('disables every animation under reduced motion', () => {
     const css = readFileSync(join(here, 'page.module.css'), 'utf8');
     const block = css.slice(css.indexOf('prefers-reduced-motion'));
-    expect(block).toMatch(/\.fog/);
-    expect(block).toMatch(/\.failGhost/);
+    expect(block).toMatch(/\.heroMark/);
+    expect(block).toMatch(/\.scareGhost/);
+    const animated = [
+      ...css.slice(0, css.indexOf('prefers-reduced-motion')).matchAll(/^\s*animation:\s*(\w+)/gm),
+    ].map((m) => m[1]);
+    expect(animated.sort()).toEqual(['bob', 'float']);
+  });
+
+  it('the hero logo has no reflection image and blends away its black background', () => {
+    render(<LandingPage />);
+    const hero = document.querySelector('#product');
+    expect(hero?.querySelectorAll('img').length).toBe(1);
+    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
+    expect(css).toMatch(/\.heroMark\s*\{[^}]*mix-blend-mode:\s*lighten/);
   });
 });
 

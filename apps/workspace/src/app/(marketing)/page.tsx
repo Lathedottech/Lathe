@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
-import { Badge, TopNav } from '../../components/ui';
+import { TopNav } from '../../components/ui';
 import {
   APPS,
   DEMO_VIDEO_URL,
   FOOTER_LINKS,
-  GHOST_LINE,
   HERO,
   KIRO,
   NAV,
@@ -13,7 +12,7 @@ import {
   PLATFORM,
   REPO_URL,
   SIGN_IN_URL,
-  STATUS_LABEL,
+  STATUS_SHORT,
   STEPS,
   WORKFLOW,
   evidenceUrl,
@@ -28,66 +27,90 @@ export const metadata: Metadata = {
   description: HERO.metaDescription,
 };
 
-function StatusBadge({ status }: { status: ClaimStatus }) {
-  return (
-    <span className={styles.status} data-status={status}>
-      <Badge tone={status === 'built' ? 'accent' : 'neutral'}>{STATUS_LABEL[status]}</Badge>
-    </span>
-  );
-}
+const STATUS_ORDER: readonly ClaimStatus[] = ['built', 'in-progress', 'planned'];
 
-function Evidence({ items }: { items: readonly string[] }) {
+/** One compact row of honest statuses. Each part links to its first evidence item. */
+function StatusStrip() {
+  const claims: readonly Claim[] = [...STEPS, WORKFLOW, ...APPS, ...PLATFORM, KIRO];
   return (
-    <details className={styles.evidence}>
-      <summary>Evidence</summary>
-      <ul>
-        {items.map((e) => (
-          <li key={e}>
-            <a href={evidenceUrl(e)}>
-              {e.startsWith('https://') ? e.replace(`${REPO_URL}/`, '') : e}
-            </a>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className={styles.statusRow}>
+      {STATUS_ORDER.map((status) => {
+        const group = claims.filter((c) => c.status === status);
+        return (
+          <div key={status} className={styles.statusGroup} data-group={status}>
+            <h3 className={styles.statusHead}>{STATUS_SHORT[status]}</h3>
+            {group.length === 0 ? (
+              <p className={styles.statusEmpty}>
+                Nothing is only planned right now.{' '}
+                <a href={`${REPO_URL}/tree/main/docs/backlog`}>See the backlog</a>.
+              </p>
+            ) : (
+              <ul className={styles.statusList}>
+                {group.map((c) => (
+                  <li key={c.id} data-status={c.status}>
+                    <a href={evidenceUrl(c.evidence[0] ?? '')}>{c.title}</a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 }
 
 function LinkButton({
   href,
-  primary,
+  variant,
+  size,
   children,
 }: {
   href: string;
-  primary?: boolean;
+  variant: 'primary' | 'ghost';
+  size?: 'nav';
   children: string;
 }) {
+  const cls = [variant === 'primary' ? styles.ctaPrimary : styles.ctaSecondary];
+  if (size === 'nav') cls.push(styles.ctaNav ?? '');
   return (
-    <a href={href} className={primary ? styles.ctaPrimary : styles.ctaSecondary}>
+    <a href={href} className={cls.join(' ')}>
       {children}
     </a>
   );
 }
 
-function IconTile({ name }: { name: IconName }) {
+function IconCircle({ name }: { name: IconName }) {
   return (
-    <span className={styles.iconTile}>
+    <span className={styles.iconCircle}>
       <Icon name={name} />
     </span>
   );
 }
 
-function GlassCard({ claim, icon }: { claim: Claim; icon: IconName }) {
+/** A glass card that links to evidence or code. Equal heights come from the grid. */
+function LinkCard({
+  href,
+  icon,
+  title,
+  text,
+}: {
+  href: string;
+  icon: IconName;
+  title: string;
+  text: string;
+}) {
   return (
-    <article className={styles.card}>
-      <div className={styles.cardHead}>
-        <IconTile name={icon} />
-        <StatusBadge status={claim.status} />
-      </div>
-      <h3 className={styles.cardTitle}>{claim.title}</h3>
-      <p className={styles.cardText}>{claim.text}</p>
-      <Evidence items={claim.evidence} />
-    </article>
+    <a href={href} className={styles.card}>
+      <span className={styles.cardIcon}>
+        <Icon name={icon} />
+      </span>
+      <h3 className={styles.cardTitle}>{title}</h3>
+      <p className={styles.cardText}>{text}</p>
+      <span className={styles.cardArrow} aria-hidden="true">
+        <Icon name="arrow" />
+      </span>
+    </a>
   );
 }
 
@@ -104,25 +127,32 @@ const APP_FOLDER: Record<string, string> = {
 const MARK = '/brand/lathe-mark.png';
 const MARK_ALT = 'The Lathe mark: a glossy white slab with two slashes, stacked on a dark slab';
 
-function Mark({
-  size,
-  className,
-  priority,
-}: {
-  size: number;
-  className?: string;
-  priority?: boolean;
-}) {
+/** The ghost is hand-drawn for this page. Decorative: the scare line says everything. */
+function Ghost() {
   return (
-    <Image
-      src={MARK}
-      alt={MARK_ALT}
-      width={size}
-      height={size}
-      className={className}
-      priority={priority === true}
-      unoptimized
-    />
+    <svg
+      className={styles.ghostSvg}
+      width="72"
+      height="80"
+      viewBox="0 0 72 80"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path
+        d="M10 72V36C10 18 22 6 36 6s26 12 26 30v36l-6.500-5.500L49 72l-6.500-5.500L36 72l-6.500-5.500L23 72l-6.500-5.500z"
+        fill="currentColor"
+      />
+      <ellipse cx="27" cy="34" rx="3.500" ry="4.500" className={styles.ghostEye} />
+      <ellipse cx="45" cy="34" rx="3.500" ry="4.500" className={styles.ghostEye} />
+      <ellipse cx="36" cy="47" rx="4" ry="5" className={styles.ghostEye} />
+      <path
+        d="M10 44c-5 1-8 5-8 9M62 44c5 1 8 5 8 9"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="5"
+        strokeLinecap="round"
+      />
+    </svg>
   );
 }
 
@@ -144,8 +174,8 @@ export default function LandingPage() {
             <Image
               src={MARK}
               alt=""
-              width={36}
-              height={36}
+              width={28}
+              height={28}
               className={styles.brandMark}
               unoptimized
             />
@@ -155,8 +185,10 @@ export default function LandingPage() {
         items={NAV}
         actions={
           <>
-            <LinkButton href={SIGN_IN_URL}>Sign in</LinkButton>
-            <LinkButton href={REPO_URL} primary>
+            <LinkButton href={SIGN_IN_URL} variant="ghost" size="nav">
+              Sign in
+            </LinkButton>
+            <LinkButton href={REPO_URL} variant="primary" size="nav">
               View on GitHub
             </LinkButton>
           </>
@@ -173,25 +205,27 @@ export default function LandingPage() {
             <p className={styles.heroSub}>{HERO.sub}</p>
             <p className={styles.lead}>{HERO.lead}</p>
             <div className={styles.ctas}>
-              <LinkButton href="#how-it-works" primary>
+              <LinkButton href={SIGN_IN_URL} variant="primary">
+                Sign in to the Workspace
+              </LinkButton>
+              <LinkButton href="#how-it-works" variant="ghost">
                 See how it works
               </LinkButton>
-              <LinkButton href={SIGN_IN_URL}>Sign in to the Workspace</LinkButton>
-              {DEMO_VIDEO_URL !== '' && <LinkButton href={DEMO_VIDEO_URL}>Watch demo</LinkButton>}
+              {DEMO_VIDEO_URL !== '' && (
+                <LinkButton href={DEMO_VIDEO_URL} variant="ghost">
+                  Watch demo
+                </LinkButton>
+              )}
             </div>
-            <p className={styles.notice} role="note">
-              {HERO.notice}
-            </p>
           </div>
           <div className={styles.heroArt}>
-            <Mark size={512} className={styles.heroMark} priority />
             <Image
               src={MARK}
-              alt=""
-              aria-hidden="true"
+              alt={MARK_ALT}
               width={512}
               height={512}
-              className={styles.heroReflection}
+              className={styles.heroMark}
+              priority
               unoptimized
             />
           </div>
@@ -205,26 +239,17 @@ export default function LandingPage() {
             </p>
           </div>
           <ol className={styles.steps}>
-            {STEPS.map((s) => (
+            {STEPS.map((s, i) => (
               <li key={s.id} className={styles.step}>
-                <div className={styles.cardHead}>
-                  <span className={styles.stepIcon}>
-                    <Icon name={s.icon} />
-                  </span>
-                  <StatusBadge status={s.status} />
+                <div className={styles.stepTop}>
+                  <IconCircle name={s.icon} />
+                  <span className={styles.stepNumber}>{String(i + 1).padStart(2, '0')}</span>
                 </div>
-                <h3 className={styles.cardTitle}>{s.name}</h3>
-                <p className={styles.cardText}>{s.text}</p>
-                <Evidence items={s.evidence} />
+                <h3 className={styles.stepTitle}>{s.name}</h3>
+                <p className={styles.stepText}>{s.text}</p>
               </li>
             ))}
           </ol>
-          <p className={styles.ghost} role="note">
-            <span className={styles.ghostIcon}>
-              <Icon name="ghost" />
-            </span>
-            <span>{GHOST_LINE}</span>
-          </p>
         </section>
 
         <section id="planted-bug" className={styles.section} aria-labelledby="bug-title">
@@ -236,32 +261,39 @@ export default function LandingPage() {
             </p>
           </div>
           <article className={styles.fail}>
-            <div className={styles.fog} aria-hidden="true" />
+            <span className={styles.scareGhost}>
+              <Ghost />
+            </span>
             <header className={styles.failHead}>
               <span className={styles.failGate}>{PLANTED.gate}</span>
               <span className={styles.failTag}>{PLANTED.label}</span>
             </header>
-            <p className={styles.failBody}>
-              <span className={styles.failGhost}>
-                <Icon name="ghost" />
-              </span>
-              <span className={styles.failLine}>{PLANTED.scare}</span>
-            </p>
-          </article>
-          <article className={styles.resolve}>
-            <div className={styles.cardHead}>
-              <h3 className={styles.cardTitle}>{WORKFLOW.title}</h3>
-              <StatusBadge status={WORKFLOW.status} />
-            </div>
-            <p className={styles.resolveText}>{PLANTED.resolution}</p>
-            <p className={styles.cardText}>{WORKFLOW.text}</p>
-            <Evidence items={WORKFLOW.evidence} />
+            <p className={styles.failLine}>{PLANTED.scare}</p>
+            <ol className={styles.timeline}>
+              {PLANTED.timeline.map((item) => (
+                <li key={item} className={styles.timelineItem}>
+                  <span className={styles.check} aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="14" height="14" focusable="false">
+                      <path
+                        d="m5 12.500 4.500 4.500L19 7.500"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ol>
+            <p className={styles.honest}>{PLANTED.honest}</p>
           </article>
           <div className={styles.ctas}>
-            <LinkButton href="#how-it-works" primary>
-              See how it works
+            <LinkButton href={SIGN_IN_URL} variant="primary">
+              Sign in to the Workspace
             </LinkButton>
-            <LinkButton href={SIGN_IN_URL}>Sign in to the Workspace</LinkButton>
           </div>
         </section>
 
@@ -274,16 +306,13 @@ export default function LandingPage() {
           </div>
           <div className={styles.grid2}>
             {APPS.map((a) => (
-              <div key={a.id} className={styles.appWrap}>
-                <GlassCard claim={a} icon={APP_ICON[a.id] ?? 'foundation'} />
-                <a
-                  href={`${REPO_URL}/tree/main/${APP_FOLDER[a.id] ?? ''}`}
-                  className={styles.cardLink}
-                >
-                  Read the {a.title} code
-                  <Icon name="arrow" />
-                </a>
-              </div>
+              <LinkCard
+                key={a.id}
+                href={`${REPO_URL}/tree/main/${APP_FOLDER[a.id] ?? ''}`}
+                icon={APP_ICON[a.id] ?? 'foundation'}
+                title={a.title}
+                text={a.text}
+              />
             ))}
           </div>
         </section>
@@ -298,26 +327,33 @@ export default function LandingPage() {
           </div>
           <div className={styles.grid4}>
             {PLATFORM.map((p) => (
-              <GlassCard key={p.id} claim={p} icon={p.icon} />
+              <LinkCard
+                key={p.id}
+                href={evidenceUrl(p.evidence[0] ?? '')}
+                icon={p.icon}
+                title={p.title}
+                text={p.text}
+              />
             ))}
           </div>
-          <a href={`${REPO_URL}/blob/main/ARCHITECTURE.md`} className={styles.cardLink}>
-            Read the architecture
-            <Icon name="arrow" />
-          </a>
         </section>
 
-        <section className={styles.band} aria-labelledby="kiro-title">
-          <Mark size={96} className={styles.bandMark} />
-          <div className={styles.bandCopy}>
-            <div className={styles.cardHead}>
-              <h2 id="kiro-title">{KIRO.title}</h2>
-              <StatusBadge status={KIRO.status} />
-            </div>
-            <p className={styles.cardText}>{KIRO.text}</p>
-            <Evidence items={KIRO.evidence} />
+        <section id="status" className={styles.section} aria-labelledby="status-title">
+          <div className={styles.sectionHead}>
+            <h2 id="status-title">Status</h2>
+            <p className={styles.sectionLead}>{WORKFLOW.text}</p>
           </div>
-          <LinkButton href={REPO_URL} primary>
+          <StatusStrip />
+        </section>
+
+        <section className={styles.band} aria-label="Built with Kiro">
+          <div className={styles.bandCopy}>
+            <p className={styles.bandText}>
+              Built with Kiro: specs, steering, hooks and custom agents. Kiro also runs inside Lathe
+              as the planner, builder and repair agent.
+            </p>
+          </div>
+          <LinkButton href={REPO_URL} variant="primary">
             Explore the repo
           </LinkButton>
         </section>
@@ -335,6 +371,7 @@ export default function LandingPage() {
           />
           <span>Lathe</span>
         </div>
+        <p className={styles.footerLine}>Mini Software Factory · Kiroween 2026 · MIT</p>
         <nav aria-label="Footer">
           <ul className={styles.footerList}>
             {FOOTER_LINKS.map((l) => (
