@@ -1,4 +1,5 @@
 import {
+  FAULT_LABEL,
   type EvidenceEntry,
   type Finding,
   type GateId,
@@ -50,16 +51,38 @@ function FindingList({ findings }: { readonly findings: readonly Finding[] }) {
   );
 }
 
-export function KeyResults({ report }: { readonly report: VerificationReport }) {
+/**
+ * The label the demo must keep visible wherever a fault is involved. It is shown only when the
+ * Engine recorded a fault for the run (`fault_injection` evidence or the run's own record), never
+ * because a gate failed.
+ */
+export function InjectedLabel() {
+  return (
+    <span className={styles.injected} data-testid="injected-label">
+      {FAULT_LABEL}
+    </span>
+  );
+}
+
+export function KeyResults({
+  report,
+  injected,
+}: {
+  readonly report: VerificationReport;
+  /** The run has an injected demo fault. Labels a failing gate on the injected run. */
+  readonly injected: boolean;
+}) {
   return (
     <div className={styles.key} data-testid="key-results">
       {KEY_GATES.map((id) => {
         const gate = report.gates.find((g) => g.gate === id);
         if (gate === undefined) return null;
+        const failed = gate.status === 'failed' || gate.status === 'error';
         return (
           <div key={id} className={styles.keyItem} data-status={gate.status} data-gate={id}>
             <strong>{GATE_LABEL[id]}</strong>
             <StatusChip status={gate.status} />
+            {failed && injected && id === 'tenant-isolation' && <InjectedLabel />}
             {gate.status === 'not_run' && (
               <span className={styles.muted}>Not run: an earlier gate did not pass.</span>
             )}
@@ -82,7 +105,18 @@ export function ReportCard({
 }) {
   const columns: readonly Column<VerificationReport['gates'][number]>[] = [
     { key: 'gate', header: 'Gate', cell: (g) => GATE_LABEL[g.gate] },
-    { key: 'status', header: 'Result', cell: (g) => <StatusChip status={g.status} /> },
+    {
+      key: 'status',
+      header: 'Result',
+      cell: (g) => (
+        <>
+          <StatusChip status={g.status} />
+          {report.faultInjection !== null &&
+            (g.status === 'failed' || g.status === 'error') &&
+            g.gate === 'tenant-isolation' && <InjectedLabel />}
+        </>
+      ),
+    },
     {
       key: 'time',
       header: 'Time',
@@ -228,13 +262,16 @@ export function PatchSection({
   view,
   title,
   hash,
+  injected,
 }: {
   readonly view: PatchView;
   readonly title: string;
   readonly hash: HashCheck;
+  /** The build patch of a run with an injected fault. Derived from the run record, not from the diff. */
+  readonly injected: boolean;
 }) {
   return (
-    <Card title={title} level={3}>
+    <Card title={title} level={3} actions={injected ? <InjectedLabel /> : undefined}>
       <dl className={styles.meta}>
         <dt>Base commit</dt>
         <dd>

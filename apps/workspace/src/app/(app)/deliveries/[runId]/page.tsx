@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import type { RunState } from '@lathe/shared-contracts';
-import { HashResult } from '../../../../components/verification';
+import { HashResult, InjectedLabel } from '../../../../components/verification';
 import verification from '../../../../components/verification/verification.module.css';
 import { FailureState, PageHeader, SectionGuard } from '../../../../components/shell';
-import { Badge, Card, EmptyState, StatusChip } from '../../../../components/ui';
+import { Badge, Button, Card, EmptyState, StatusChip } from '../../../../components/ui';
 import { engineGet } from '../../../../lib/engine';
 import { engineContext } from '../../../../lib/engine-server';
 import { checkReportHash, inRunOrder, safeHttpsUrl } from '../../../../lib/evidence-view';
@@ -42,6 +42,11 @@ async function DeliveryDetail({ runId }: { readonly runId: string }) {
   return (
     <>
       <PageHeader title={`Delivery of run ${r.id.slice(0, 8)}`} />
+      {r.faultInjection !== null && (
+        <p className={verification.fault} data-testid="delivery-fault">
+          Demo run with the fault {r.faultInjection} <InjectedLabel />
+        </p>
+      )}
       <p>
         <a href={`/runs/${encodeURIComponent(r.id)}`}>Back to the live run</a>
         {' · '}
@@ -116,11 +121,19 @@ async function DeliveryDetail({ runId }: { readonly runId: string }) {
         )}
 
         <Card title="Approval" level={2}>
-          <p data-testid="approval-unavailable">
-            Approving a delivery in the Workspace needs the Engine to show the exact content being
-            approved, with its hash. It does not show it yet, so the approval is not available on
-            this page. Review the evidence on the verification page.
+          <p id="delivery-approval-reason" data-testid="approval-unavailable">
+            Approving a delivery needs the Engine to show the exact content being approved, with its
+            hash. The API does not show that hash yet, so the approval cannot be recorded from this
+            page. Review the evidence on the verification page.
           </p>
+          <div className={verification.row}>
+            <Button variant="primary" disabled aria-describedby="delivery-approval-reason">
+              Approve delivery
+            </Button>
+            <Button variant="danger" disabled aria-describedby="delivery-approval-reason">
+              Reject delivery
+            </Button>
+          </div>
           <p className={verification.muted}>
             Lathe never merges or deploys. A person reviews the draft pull request and merges it on
             GitHub.

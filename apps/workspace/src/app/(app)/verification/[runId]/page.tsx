@@ -96,7 +96,7 @@ async function VerificationDetail({ runId }: { readonly runId: string }) {
                 title={`Key results, ${reportTitle(reports.length - 1).toLowerCase()}`}
                 level={2}
               >
-                <KeyResults report={latest} />
+                <KeyResults report={latest} injected={r.faultInjection !== null} />
               </Card>
               {reports.map((report, i) => {
                 const hash = reportHashes[i];
@@ -139,6 +139,7 @@ async function VerificationDetail({ runId }: { readonly runId: string }) {
                 view={p.view}
                 title={patchTitle(p.attempt)}
                 hash={p.hash}
+                injected={r.faultInjection !== null && p.attempt === 0}
               />
             ))
           )}

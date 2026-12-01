@@ -54,6 +54,11 @@ test('a repaired demo run shows the catch, the repair and hashes that match', as
   for (const check of await hashChecks(page).all())
     await expect(check).toHaveAttribute('data-ok', 'true');
 
+  // The label is on the failing gate of the first report and on the injected build patch.
+  await expect(page.getByTestId('injected-label')).toHaveCount(2);
+  await expect(first.getByTestId('injected-label')).toHaveCount(1);
+  await expect(page.getByTestId('key-results').getByTestId('injected-label')).toHaveCount(0);
+
   // The evidence chain links up.
   await expect(page.getByTestId('chain-status')).toContainText('Chain linked');
   await expect(main(page).getByRole('cell', { name: 'Fault injection' })).toHaveCount(1);
@@ -109,9 +114,13 @@ test('the delivery page shows the draft pull request and no way to merge or depl
   await expect(hashChecks(page)).toHaveCount(1);
   await expect(hashChecks(page).first()).toHaveAttribute('data-ok', 'true');
 
-  // Approval is not offered, and the page says why. Merging happens on GitHub.
-  await expect(page.getByTestId('approval-unavailable')).toContainText('not available');
-  await expect(page.getByRole('button', { name: /approve|reject|merge|deploy/i })).toHaveCount(0);
+  // Approval is shown as disabled, and the page says why. Merging happens on GitHub.
+  await expect(page.getByTestId('approval-unavailable')).toContainText('cannot be recorded');
+  const approve = page.getByRole('button', { name: 'Approve delivery' });
+  const reject = page.getByRole('button', { name: 'Reject delivery' });
+  await expect(approve).toBeDisabled();
+  await expect(reject).toBeDisabled();
+  await expect(page.getByRole('button', { name: /merge|deploy/i })).toHaveCount(0);
   await expect(main(page).getByText('never merges or deploys')).toBeVisible();
   await noMergeOrDeploy(page);
 });

@@ -76,6 +76,19 @@
   font-weight: var(--weight-medium);
 }
 
+/* The demo label: always visible, text in a red tag so it is not carried by color alone. */
+.injected {
+  display: inline-flex;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--status-danger-text);
+  border-radius: var(--radius-pill);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: none;
+}
+
 .key {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
@@ -111,4 +124,10 @@
 .files {
   margin: 0;
   padding-left: var(--space-5);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }

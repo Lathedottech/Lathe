@@ -1,1 +1,8 @@
-export { EvidenceSection, HashResult, KeyResults, PatchSection, ReportCard } from './sections';
+export {
+  EvidenceSection,
+  HashResult,
+  InjectedLabel,
+  KeyResults,
+  PatchSection,
+  ReportCard,
+} from './sections';
