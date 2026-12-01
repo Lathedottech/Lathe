@@ -327,6 +327,173 @@ function buildRunScript(run, unrepaired) {
 /** Runs whose first stream was already cut once (FAKE_ENGINE_DROP_ONCE). */
 const droppedOnce = new Set();
 
+// ---- Verification, evidence, patches and delivery (P9-06). FIXTURE, derived from the run script. ----
+// Everything below is computed from `buildRunScript`, only up to the last event the run's stream
+// has emitted (`progress`), with real sha256 hashes, so the UI's own checks can pass or fail.
+// A spec titled with TAMPERED_MARKER makes the Engine "send" data that is valid in shape but altered
+// after hashing, to prove the UI flags it. Nothing here is an Engine result.
+const TAMPERED_MARKER = '[fixture:tampered]';
+const FIXTURE_COMMIT = 'a'.repeat(40);
+const FIXTURE_HARNESS = 'b'.repeat(64);
+const FIXTURE_POLICY = 'c'.repeat(64);
+/** runId -> highest `seq` the run's stream has emitted. */
+const progress = new Map();
+
+const specTitleOf = (org, run) =>
+  String(specs.find((x) => x.orgId === org && x.value.id === run.specId)?.value.title ?? '');
+const scriptOf = (org, run) =>
+  buildRunScript(run, specTitleOf(org, run).includes(UNREPAIRED_MARKER));
+const reachedOf = (org, run) => scriptOf(org, run).slice(0, (progress.get(run.id) ?? -1) + 1);
+const projectOf = (org, run) => (projects[org] ?? []).find((p) => p.id === run.projectId);
+
+function reportsOf(org, run) {
+  const byAttempt = new Map();
+  for (const e of reachedOf(org, run)) {
+    if (e.type !== 'gate_result') continue;
+    byAttempt.set(e.attempt, [...(byAttempt.get(e.attempt) ?? []), e]);
+  }
+  const tampered = specTitleOf(org, run).includes(TAMPERED_MARKER);
+  const attempts = [...byAttempt.entries()].filter(([, evs]) => evs.length === GATE_IDS.length);
+  return attempts.map(([, evs], index) => {
+    const gates = evs.map((e) => e.result);
+    const failed = gates.some((g) => g.status === 'failed');
+    const preimage = [
+      'lathe-verify/v1',
+      FIXTURE_COMMIT,
+      FIXTURE_HARNESS,
+      FIXTURE_POLICY,
+      ...gates.map((g) => `${g.gate}=${g.status}`),
+    ];
+    const report = {
+      schemaVersion: 1,
+      app: projectOf(org, run)?.targetApp ?? 'support-desk',
+      commit: FIXTURE_COMMIT,
+      harnessSha256: FIXTURE_HARNESS,
+      policySha256: FIXTURE_POLICY,
+      resultHash: sha256(preimage.join('\n') + '\n'),
+      startedAt: evs[0].at,
+      finishedAt: evs.at(-1).at,
+      overall: failed ? 'failed' : 'passed',
+      gates,
+      faultInjection:
+        failed && run.faultInjection !== null
+          ? { name: run.faultInjection, label: 'injected by Lathe' }
+          : null,
+    };
+    // Altered after hashing: valid in shape, but the hash no longer matches the content.
+    return tampered && index === attempts.length - 1
+      ? { ...report, harnessSha256: 'd'.repeat(64) }
+      : report;
+  });
+}
+
+function evidenceOf(org, run) {
+  const rows = [];
+  let patches = 0;
+  let gateCount = 0;
+  const add = (kind, summary) => rows.push({ kind, summary });
+  for (const e of reachedOf(org, run)) {
+    if (e.type === 'state_changed') {
+      add('state_change', `State ${e.from ?? 'none'} to ${e.to}`);
+      if (e.to === 'VERIFYING') {
+        add('patch', `Patch of attempt ${patches} recorded`);
+        patches += 1;
+      }
+    } else if (e.type === 'fault_injected') {
+      add('fault_injection', `Demo fault ${e.name} (${e.label})`);
+    } else if (e.type === 'gate_result') {
+      add('gate_result', `Gate ${e.result.gate} ${e.result.status}, attempt ${e.attempt}`);
+      gateCount += 1;
+      if (gateCount % GATE_IDS.length === 0)
+        add('verification_report', `Verification report of attempt ${e.attempt}`);
+    }
+  }
+  let previous = null;
+  const entries = rows.map((row, seq) => {
+    const sha = sha256(JSON.stringify({ runId: run.id, seq, ...row, prev: previous }));
+    const entry = {
+      runId: run.id,
+      seq,
+      kind: row.kind,
+      sha256: sha,
+      prevSha256: previous,
+      at: new Date(Date.parse(run.createdAt) + seq * 1000).toISOString(),
+      summary: row.summary,
+    };
+    previous = sha;
+    return entry;
+  });
+  // Altered after hashing: one link now names a hash that is not the previous entry's.
+  if (specTitleOf(org, run).includes(TAMPERED_MARKER) && entries.length > 5)
+    entries[4] = { ...entries[4], prevSha256: sha256('altered') };
+  return entries;
+}
+
+function patchOf(org, run, attempt) {
+  const count = reachedOf(org, run).filter(
+    (e) => e.type === 'state_changed' && e.to === 'VERIFYING',
+  ).length;
+  if (!Number.isInteger(attempt) || attempt < 0 || attempt >= count) return null;
+  const article = [
+    'diff --git a/apps/support-desk/src/kb/articles.ts b/apps/support-desk/src/kb/articles.ts',
+    'new file mode 100644',
+    '--- /dev/null',
+    '+++ b/apps/support-desk/src/kb/articles.ts',
+    '@@ -0,0 +1,3 @@',
+    '+export const articles = tenantTable("articles", {',
+    '+  title: text("title").notNull(),',
+    '+});',
+  ];
+  const tickets = (fromLine, toLine) => [
+    'diff --git a/apps/support-desk/src/tickets/list.ts b/apps/support-desk/src/tickets/list.ts',
+    '--- a/apps/support-desk/src/tickets/list.ts',
+    '+++ b/apps/support-desk/src/tickets/list.ts',
+    '@@ -42,1 +42,1 @@',
+    `-${fromLine}`,
+    `+${toLine}`,
+  ];
+  const lines =
+    attempt === 0
+      ? run.faultInjection !== null
+        ? [
+            ...article,
+            ...tickets(
+              '  .where(eq(tickets.orgId, orgId))',
+              '  // injected by Lathe: org filter dropped\n  .where(sql`true`)',
+            ),
+          ]
+        : article
+      : tickets('  .where(sql`true`)', '  .where(eq(tickets.orgId, orgId))');
+  const diff = lines.join('\n') + '\n';
+  const files =
+    attempt === 0
+      ? [
+          'apps/support-desk/src/kb/articles.ts',
+          ...(run.faultInjection !== null ? ['apps/support-desk/src/tickets/list.ts'] : []),
+        ]
+      : ['apps/support-desk/src/tickets/list.ts'];
+  const patch = { baseCommit: FIXTURE_COMMIT, diff, files, sha256: sha256(diff) };
+  // Altered after hashing: the diff text changed, the hash did not.
+  return specTitleOf(org, run).includes(TAMPERED_MARKER) && attempt === count - 1
+    ? { runId: run.id, attempt, patch: { ...patch, diff: diff + '+// altered\n' } }
+    : { runId: run.id, attempt, patch };
+}
+
+function deliveryOf(org, run) {
+  if (run.state !== 'AWAITING_APPROVAL' && run.state !== 'DELIVERED') return null;
+  const slug = projectOf(org, run)?.slug ?? 'project';
+  return {
+    runId: run.id,
+    branch: `lathe/${slug}/${run.id}`,
+    prNumber: 7,
+    // A fixture address: no real pull request exists.
+    prUrl: 'https://github.example/lathe/pull/7',
+    draft: true,
+    checks: 'pending',
+    updatedAt: run.updatedAt,
+  };
+}
+
 /** token -> { userId, activeOrgId } */
 const sessions = new Map();
 const COOKIE = 'lathe.session_token';
@@ -642,6 +809,45 @@ createServer(async (req, res) => {
     return found ? send(res, 200, found.value) : fail(res, 404, 'not_found', 'not found');
   }
 
+  // ---- Verification, evidence, patches, delivery (P9-06). FIXTURE, see buildRunScript. ----
+  const runPart = /^\/v1\/runs\/([^/]+)\/(verification|evidence|delivery|patches\/(\d+))$/.exec(
+    path,
+  );
+  if (req.method === 'GET' && runPart) {
+    const found = runs.find((x) => x.orgId === org && x.value.id === runPart[1]);
+    const part = runPart[2].split('/')[0];
+    const permission = {
+      verification: 'verification.read',
+      evidence: 'evidence.read',
+      patches: 'evidence.read',
+      delivery: 'delivery.read',
+    }[part];
+    if (!need(permission)) return;
+    if (!found) return fail(res, 404, 'not_found', 'not found');
+    const run = found.value;
+    if (part === 'verification') return send(res, 200, reportsOf(org, run));
+    if (part === 'delivery') return send(res, 200, deliveryOf(org, run));
+    if (part === 'patches') {
+      const view = patchOf(org, run, Number(runPart[3]));
+      return view ? send(res, 200, view) : fail(res, 404, 'not_found', 'not found');
+    }
+    // Evidence is a cursor-paginated list. The cursor is the index of the next entry.
+    const all = evidenceOf(org, run);
+    const limit = Number(url.searchParams.get('limit') ?? 25);
+    const start = Number(url.searchParams.get('cursor') ?? 0);
+    if (
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isInteger(start) ||
+      start < 0
+    )
+      return fail(res, 400, 'validation_failed', 'invalid page');
+    const items = all.slice(start, start + limit);
+    const next = start + limit < all.length ? String(start + limit) : null;
+    return send(res, 200, { items, nextCursor: next });
+  }
+
   // ---- Run event stream (P9-05). FIXTURE: a scripted run, not an Engine run. ----
   const runEvents = /^\/v1\/runs\/([^/]+)\/events$/.exec(path);
   if (req.method === 'GET' && runEvents) {
@@ -684,6 +890,7 @@ createServer(async (req, res) => {
         return;
       }
       res.write(`id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
+      progress.set(found.value.id, Math.max(progress.get(found.value.id) ?? -1, event.seq));
       if (event.type === 'state_changed') {
         // Derived from the script prefix, so a replay or a reconnect never double counts.
         const repairs = script.slice(0, event.seq + 1).filter((e) => e.to === 'REPAIRING').length;

@@ -40,6 +40,10 @@ async function RunDetail({ runId }: { readonly runId: string }) {
             <a href={`${project}/plans/${encodeURIComponent(r.planId)}`}>Review the plan</a>
           </>
         )}
+        {' · '}
+        <a href={`/verification/${encodeURIComponent(r.id)}`}>Verification and evidence</a>
+        {' · '}
+        <a href={`/deliveries/${encodeURIComponent(r.id)}`}>Delivery</a>
       </p>
       <RunLive runId={r.id} />
     </>
