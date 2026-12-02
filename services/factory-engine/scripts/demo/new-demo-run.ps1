@@ -2,7 +2,7 @@
 # Needs the Engine running (start-engine.ps1) and LATHE_DEMO_PASSWORD (printed once by setup.ps1).
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..\..')).Path
-$engine = 'http://127.0.0.1:4000'
+$engine = 'http://localhost:3000'   # through the Workspace proxy, like the browser
 $origin = 'http://localhost:3000'   # the Engine's public origin (CSRF check)
 $workspace = 'http://localhost:3000'
 
@@ -11,28 +11,53 @@ if (-not $env:LATHE_DEMO_PASSWORD) {
   $env:LATHE_DEMO_PASSWORD = [System.Net.NetworkCredential]::new('', $secure).Password
 }
 
-# The session cookie is `Secure`, so PowerShell's cookie jar drops it over http. Keep it by hand.
+# Windows PowerShell 5.1 silently drops a `Cookie` passed through -Headers (HttpWebRequest replaces it
+# with the session's CookieContainer), and its cookie jar refuses `Secure` cookies over http. So parse
+# every Set-Cookie from sign-in and put each name=value pair, unmodified, into a WebRequestSession as a
+# non-Secure cookie for this host. Works on PowerShell 5.1 and 7.
+function Get-SetCookiePairs($response) {
+  $raw = @($response.BaseResponse.Headers.GetValues('Set-Cookie')) -join ', '
+  # 5.1 joins repeated headers with commas; split only where a new `name=` starts (not inside Expires dates).
+  $raw -split ',\s*(?=[^;,=\s]+=)' | ForEach-Object { ($_ -split ';')[0].Trim() } | Where-Object { $_ -match '^[^=]+=' }
+}
 function New-Session([string]$email) {
   $body = @{ email = $email; password = $env:LATHE_DEMO_PASSWORD } | ConvertTo-Json
   $response = Invoke-WebRequest -Method Post -Uri "$engine/auth/sign-in/email" -UseBasicParsing `
     -ContentType 'application/json' -Headers @{ Origin = $origin } -Body $body
-  $cookie = @($response.Headers['Set-Cookie']) | Where-Object { $_ -match 'session_token=' } | Select-Object -First 1
-  if (-not $cookie) { throw "sign-in as $email returned no session cookie" }
-  $pair = ($cookie -split ';')[0]
+  $pairs = @(Get-SetCookiePairs $response)
+  if (-not ($pairs | Where-Object { $_ -match '^(__Secure-)?lathe\.session_token=' })) { throw "sign-in as $email returned no session cookie" }
+  $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+  $hostName = ([Uri]$engine).Host
+  foreach ($p in $pairs) {
+    $i = $p.IndexOf('=')
+    $session.Cookies.Add((New-Object System.Net.Cookie($p.Substring(0, $i), $p.Substring($i + 1), '/', $hostName)))
+  }
   # The session needs an active org before any org-scoped route answers.
-  $me = Invoke-RestMethod -Uri "$engine/v1/me" -Headers @{ Origin = $origin; Cookie = $pair }
+  $me = Invoke-RestMethod -Uri "$engine/v1/me" -Headers @{ Origin = $origin } -WebSession $session
   $membership = @($me.memberships)[0]
   if (-not $membership) { throw "$email has no membership" }
   Invoke-RestMethod -Method Post -Uri "$engine/v1/session/active-org" -ContentType 'application/json' `
-    -Headers @{ Origin = $origin; Cookie = $pair } -Body (@{ membershipId = $membership.membershipId } | ConvertTo-Json) | Out-Null
-  return $pair
+    -Headers @{ Origin = $origin } -WebSession $session -Body (@{ membershipId = $membership.membershipId } | ConvertTo-Json) | Out-Null
+  return $session
 }
-function Invoke-Engine([string]$cookie, [string]$method, [string]$path, $body = $null) {
-  $params = @{ Method = $method; Uri = "$engine$path"; Headers = @{ Origin = $origin; Cookie = $cookie } }
+function Invoke-Engine($session, [string]$method, [string]$path, $body = $null) {
+  $params = @{ Method = $method; Uri = "$engine$path"; Headers = @{ Origin = $origin }; WebSession = $session }
   if ($null -ne $body) { $params.ContentType = 'application/json'; $params.Body = ($body | ConvertTo-Json -Depth 5) }
-  return Invoke-RestMethod @params
+  Write-Host "step: $method $path"
+  try { return Invoke-RestMethod @params }
+  catch {
+    $status = $null; $text = $null
+    if ($_.Exception.Response) {
+      $status = [int]$_.Exception.Response.StatusCode
+      try { $text = (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() } catch { $text = $_.ErrorDetails.Message }
+    }
+    if (-not $text -and $_.ErrorDetails) { $text = $_.ErrorDetails.Message }
+    Write-Host "FAILED $method $path status=$status body=$text"
+    throw
+  }
 }
-$specText = Get-Content (Join-Path $repo 'specs\support-desk-knowledge-base\spec.json') -Raw
+# ReadAllText returns a plain string. Get-Content -Raw adds NoteProperties that Windows PowerShell 5.1 ConvertTo-Json serializes (3.8 MB body).
+$specText = [System.IO.File]::ReadAllText((Join-Path $repo 'specs\support-desk-knowledge-base\spec.json'))
 
 $submitter = New-Session 'submitter@demo.test'
 $approver = New-Session 'plan-approver@demo.test'
