@@ -48,14 +48,21 @@ export interface InfoPanelProps {
   readonly logo?: string;
   readonly title: string;
   readonly subtitle: string;
+  /** Violet accents for the icon tile and check marks. Other panels use silver. */
+  readonly accent?: 'violet';
   readonly children: ReactNode;
 }
 
 /** A large glass panel with a heading row, for the Kiroween, Kiro and checklist sections. */
-export function InfoPanel({ id, icon, logo, title, subtitle, children }: InfoPanelProps) {
+export function InfoPanel({ id, icon, logo, title, subtitle, accent, children }: InfoPanelProps) {
   const headingId = `${id ?? title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-title`;
+  const accentClass = accent === 'violet' ? styles.panelViolet : '';
   return (
-    <section id={id} className={`${styles.panel} ${styles.reveal}`} aria-labelledby={headingId}>
+    <section
+      id={id}
+      className={`${styles.panel} ${accentClass} ${styles.reveal}`}
+      aria-labelledby={headingId}
+    >
       <div className={styles.panelHead}>
         {logo !== undefined ? (
           <img src={logo} width={64} height={64} alt="" className={styles.panelLogo} />

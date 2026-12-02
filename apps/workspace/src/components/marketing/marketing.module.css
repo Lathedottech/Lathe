@@ -8,7 +8,7 @@
 
 .backdrop {
   min-height: 100vh;
-  padding: var(--space-4);
+  padding: 0;
   background:
     radial-gradient(60rem 40rem at 72% 8%, var(--mk-glow-soft), transparent 70%),
     radial-gradient(50rem 36rem at 10% 60%, var(--mk-glow-faint), transparent 70%), var(--mk-page);
@@ -17,11 +17,11 @@
 
 .frame {
   position: relative;
-  max-width: 80rem;
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
   overflow: hidden;
   border: var(--border-width) solid var(--mk-frame-border);
-  border-radius: 1.75rem;
+  border-radius: 0;
   background: var(--mk-page);
   background:
     radial-gradient(48rem 34rem at 76% 14%, var(--mk-glow-strong), transparent 62%),
@@ -374,16 +374,19 @@
 
 /* ---------- Steps row ---------- */
 
+/* Black glass with a silver edge. */
 .steps {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   padding: var(--space-5) 0;
-  border: var(--border-width) solid var(--mk-glass-border);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1rem;
-  background: var(--mk-glass);
+  background:
+    var(--mk-black-glass-sheen);
+  box-shadow: var(--mk-steps-shadow);
   list-style: none;
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(18px) saturate(140%);
 }
 
 .step {
@@ -391,7 +394,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-5);
-  border-left: var(--border-width) solid var(--mk-divider);
+  border-left: var(--border-width) solid var(--mk-silver-line);
 }
 
 .step:first-child {
@@ -399,7 +402,7 @@
 }
 
 .stepIcon {
-  color: var(--mk-violet-400);
+  color: var(--mk-silver);
 }
 
 .stepName {
@@ -426,11 +429,11 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-5);
-  border: var(--border-width) solid var(--mk-glass-border);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1rem;
-  background: var(--mk-glass);
+  background: var(--mk-black-glass-sheen);
   box-shadow: var(--mk-shadow-card);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(18px) saturate(140%);
   transition:
     transform var(--duration-normal) var(--easing),
     border-color var(--duration-normal) var(--easing),
@@ -441,8 +444,8 @@
 .card:hover,
 .card:focus-within {
   transform: translateY(-3px);
-  border-color: var(--mk-border-violet);
-  background: var(--mk-glass-hover);
+  border-color: var(--mk-silver-bright);
+  background: var(--mk-black-glass-sheen-hover);
   box-shadow: var(--mk-shadow-hover);
 }
 
@@ -474,10 +477,10 @@
   place-items: center;
   width: 3.75rem;
   height: 3.75rem;
-  border: var(--border-width) solid var(--mk-border-violet);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 0.75rem;
-  background: var(--mk-pill);
-  color: var(--mk-violet-300);
+  background: var(--mk-black-glass-sheen);
+  color: var(--mk-silver);
 }
 
 .status {
@@ -545,10 +548,10 @@
   flex-direction: column;
   gap: var(--space-5);
   padding: var(--space-6);
-  border: var(--border-width) solid var(--mk-glass-border);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1.5rem;
   background:
-    radial-gradient(40rem 20rem at 100% 0%, var(--mk-glow-faint), transparent 70%), var(--mk-glass);
+    var(--mk-black-glass-sheen);
   box-shadow: var(--mk-shadow-card);
   backdrop-filter: blur(16px);
 }
@@ -565,10 +568,10 @@
   place-items: center;
   width: 4.25rem;
   height: 4.25rem;
-  border: var(--border-width) solid var(--mk-border-violet);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 0.9rem;
-  background: var(--mk-pill);
-  color: var(--mk-violet-300);
+  background: var(--mk-black-glass-sheen);
+  color: var(--mk-silver);
 }
 
 .panelText {
@@ -602,6 +605,24 @@
   color: var(--mk-text-muted);
 }
 
+/* Built with Kiro keeps the violet accent: icon tile and chip checks. */
+.panelViolet {
+  border-color: var(--mk-glass-border);
+  background:
+    radial-gradient(40rem 20rem at 100% 0%, var(--mk-glow-faint), transparent 70%), var(--mk-glass);
+}
+
+.panelViolet .panelIcon {
+  border-color: var(--mk-border-violet);
+  background: var(--mk-pill);
+  color: var(--mk-violet-300);
+}
+
+.panelViolet .chipCheck {
+  background: var(--mk-violet-500);
+  color: var(--mk-text);
+}
+
 .chips {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -617,9 +638,9 @@
   gap: var(--space-3);
   height: 100%;
   padding: var(--space-3) var(--space-4);
-  border: var(--border-width) solid var(--mk-glass-border);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1rem;
-  background: var(--mk-glass);
+  background: var(--mk-black-glass-sheen);
   text-decoration: none;
   transition:
     transform var(--duration-normal) var(--easing),
@@ -629,7 +650,7 @@
 .chip:hover,
 .chip:focus-visible {
   transform: translateY(-2px);
-  border-color: var(--mk-border-violet);
+  border-color: var(--mk-silver-bright);
 }
 
 .chipCheck {
@@ -639,8 +660,8 @@
   width: 1.5rem;
   height: 1.5rem;
   border-radius: 50%;
-  background: var(--mk-violet-500);
-  color: var(--mk-text);
+  background: var(--mk-silver);
+  color: var(--mk-button-text);
 }
 
 .chipText {
@@ -666,10 +687,10 @@
   justify-content: space-between;
   gap: var(--space-5);
   padding: var(--space-6);
-  border: var(--border-width) solid var(--mk-border-violet);
+  border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1.5rem;
   background:
-    radial-gradient(30rem 16rem at 0% 100%, var(--mk-glow-soft), transparent 70%), var(--mk-glass);
+    var(--mk-black-glass-sheen);
 }
 
 .finalText {

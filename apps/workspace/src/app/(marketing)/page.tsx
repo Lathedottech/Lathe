@@ -77,6 +77,7 @@ export default function LandingPage() {
 
           <InfoPanel
             id="kiro"
+            accent="violet"
             icon="briefcase"
             title={BUILT_WITH_KIRO.title}
             subtitle={BUILT_WITH_KIRO.subtitle}
