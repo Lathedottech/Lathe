@@ -1,6 +1,6 @@
 /*
  * Lathe design tokens (task P9-00). The only file in apps/workspace where a raw
- * color value may appear: every other style uses var(--…). Enforced by
+ * color value may appear: every other style uses var(--â€¦). Enforced by
  * src/styles/no-raw-colors.test.ts. Text and UI pairs are contrast-checked in
  * src/styles/contrast.test.ts (WCAG AA).
  *
@@ -134,6 +134,33 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --easing: cubic-bezier(0.2, 0, 0, 1);
+
+  /*
+   * Marketing page only (task P9-01): a darker, glossier variant of the same identity.
+   * Text pairs are contrast-checked in contrast.ts like the Workspace tokens.
+   */
+  --mk-page: #07050d;
+  --mk-text: #ffffff;
+  --mk-text-muted: #a1a1b5;
+  --mk-violet-500: #8b5cf6;
+  --mk-violet-400: #a78bfa;
+  --mk-violet-300: #c4b5fd;
+  --mk-button-bg: #ffffff;
+  --mk-button-text: #07050d;
+  --mk-glass: rgb(255 255 255 / 0.05);
+  --mk-glass-hover: rgb(255 255 255 / 0.07);
+  --mk-glass-border: rgb(255 255 255 / 0.1);
+  --mk-glass-highlight: rgb(255 255 255 / 0.08);
+  --mk-border-violet: rgb(139 92 246 / 0.55);
+  --mk-frame-border: rgb(139 92 246 / 0.22);
+  --mk-pill: rgb(139 92 246 / 0.14);
+  --mk-divider: rgb(255 255 255 / 0.1);
+  --mk-glow-strong: rgb(124 58 237 / 0.45);
+  --mk-glow-soft: rgb(91 33 182 / 0.28);
+  --mk-glow-faint: rgb(76 29 149 / 0.18);
+  --mk-streak: rgb(167 139 250 / 0.55);
+  --mk-shadow-card: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 20px 40px -24px rgb(0 0 0 / 0.8);
+  --mk-shadow-hover: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 24px 48px -20px rgb(91 33 182 / 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {
