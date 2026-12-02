@@ -36,7 +36,7 @@ export const AgentConfig = z
     toolsSettings: z.strictObject({
       fs_read: AllowedPaths(READ_PATHS).optional(),
       fs_write: AllowedPaths(WRITE_PATHS)
-        .extend({ deniedPaths: z.array(z.string().min(1)).max(20).optional() })
+        .extend({ deniedPaths: z.array(z.string().min(1)).max(40).optional() })
         .optional(),
     }),
     resources: z.array(z.string().regex(/^file:\/\/\.kiro\/steering\/[a-z-]+\.md$/)).min(1),
