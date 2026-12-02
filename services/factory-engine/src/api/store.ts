@@ -1,6 +1,11 @@
 import type {
+  AgentProfileInfo,
   Approval,
   CreateProjectRequest,
+  Delivery,
+  EvidenceEntry,
+  Overview,
+  Patch,
   CreateRunRequest,
   Plan,
   Project,
@@ -8,6 +13,7 @@ import type {
   RunEvent,
   Spec,
   SubmitSpecRequest,
+  VerificationReport,
 } from '@lathe/shared-contracts';
 import type { RouteContext } from './executor.js';
 
@@ -84,6 +90,34 @@ ull when the Engine started it. Used for separation of duties. */
     afterSeq: number,
     limit: number,
   ): Promise<readonly RunEvent[]>;
+
+  /** Evidence chain of a run, ascending by `seq`. `null`: run not found in this org. */
+  listEvidence(
+    ctx: RouteContext,
+    runId: string,
+    query: PageQuery,
+  ): Promise<PageResult<EvidenceEntry> | null>;
+
+  /** Stored canonical patch of one attempt (0 build, 1 to 3 repair). `null`: no run or no such attempt. */
+  getPatch(ctx: RouteContext, runId: string, attempt: number): Promise<Patch | null>;
+
+  /** Verification reports of a run, oldest first. `null`: run not found in this org. */
+  listVerificationReports(
+    ctx: RouteContext,
+    runId: string,
+  ): Promise<readonly VerificationReport[] | null>;
+
+  /** `null`: run not found in this org. `{ delivery: null }`: delivery has not started (R7). */
+  getDelivery(
+    ctx: RouteContext,
+    runId: string,
+  ): Promise<{ readonly delivery: Delivery | null } | null>;
+
+  /** Real counts of this org only. No estimates, no trends. */
+  getOverview(ctx: RouteContext): Promise<Overview>;
+
+  /** Runtime agent profiles in use. An empty list when none is configured. */
+  listAgentProfiles(ctx: RouteContext): Promise<readonly AgentProfileInfo[]>;
 }
 
 /** Drops internal fields (the submitter) before a spec record leaves the API layer. */
