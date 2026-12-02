@@ -330,6 +330,25 @@ createServer(async (req, res) => {
     ['approved', 'rejected'].includes(b.decision) &&
     /^[a-f0-9]{64}$/.test(b.contentSha256);
 
+  // Same counts as the Engine's store (services/factory-engine/src/api/memory-store.ts, #57).
+  if (req.method === 'GET' && path === '/v1/overview') {
+    if (!need('overview.read')) return;
+    const orgRuns = runs.filter((x) => x.orgId === org).map((x) => x.value);
+    const pending =
+      specs.filter((x) => x.orgId === org && x.value.status === 'submitted').length +
+      plans.filter((x) => x.orgId === org && x.value.status === 'proposed').length +
+      orgRuns.filter((r) => r.state === 'AWAITING_APPROVAL').length;
+    return send(res, 200, {
+      activeProjects: (projects[org] ?? []).length,
+      runningRuns: orgRuns.filter((r) => ['BUILDING', 'VERIFYING', 'REPAIRING'].includes(r.state))
+        .length,
+      pendingApprovals: pending,
+      // This fixture records no verification reports.
+      verification: { passed: 0, failed: 0 },
+      recentRuns: [...orgRuns].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
+    });
+  }
+
   if (req.method === 'POST' && path === '/v1/projects') {
     if (!need('projects.create')) return;
     const b = await body(req);

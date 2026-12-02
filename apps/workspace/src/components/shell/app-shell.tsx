@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Me, Project } from '@lathe/shared-contracts';
+import { AppFrame } from './app-frame';
+import { CommandPalette, type PaletteItem } from './command-palette';
 import { OrgMenu } from './org-menu';
 import { ProjectSelector } from './project-selector';
 import { visibleSections } from './sections';
@@ -14,26 +16,57 @@ export interface AppShellProps {
   readonly children: ReactNode;
 }
 
-/** Authenticated Workspace frame: brand, top bar, sidebar and the page. */
+function initialOf(text: string): string {
+  return (text.trim().charAt(0) || '?').toUpperCase();
+}
+
+/** Authenticated Workspace frame: sidebar, top bar and the page. All data comes from the Engine. */
 export function AppShell({ me, projects, children }: AppShellProps) {
-  return (
-    <div className={styles.shell}>
-      <a className={styles.brand} href="/projects">
-        Lathe
+  const sections = visibleSections(me.permissions);
+  const active = me.memberships.find((m) => m.orgId === me.activeOrgId);
+  // The palette can only jump to places the user can already see.
+  const paletteItems: readonly PaletteItem[] = [
+    ...sections.map((s) => ({ id: `s-${s.href}`, label: s.label, href: s.href, group: 'Section' })),
+    ...(projects ?? []).map((p) => ({
+      id: `p-${p.id}`,
+      label: p.name,
+      href: `/projects/${encodeURIComponent(p.id)}`,
+      group: 'Project',
+    })),
+  ];
+
+  const sidebar = (
+    <>
+      <a className={styles.brand} href="/overview">
+        <img src="/brand/lathe-logo.png" width={40} height={40} alt="" />
+        <span className={styles.wordmark}>Lathe</span>
       </a>
-      <header className={styles.top}>
-        <ProjectSelector projects={projects} />
-        <div className={styles.topEnd}>
-          <OrgMenu memberships={me.memberships} activeOrgId={me.activeOrgId} />
-          <UserMenu name={me.user.name} email={me.user.email} />
-        </div>
-      </header>
-      <div className={styles.side}>
-        <ShellNav sections={visibleSections(me.permissions)} />
+      <ShellNav sections={sections} />
+      <div className={styles.orgCard}>
+        <span className={styles.avatar} aria-hidden="true">
+          {initialOf(active?.orgName ?? '?')}
+        </span>
+        <OrgMenu memberships={me.memberships} activeOrgId={me.activeOrgId} />
       </div>
-      <main className={styles.main} id="main">
-        {children}
-      </main>
-    </div>
+    </>
+  );
+
+  const topbar = (
+    <>
+      <CommandPalette items={paletteItems} />
+      <ProjectSelector projects={projects} />
+      <div className={styles.topEnd}>
+        <span className={`${styles.avatar} ${styles.avatarUser}`} aria-hidden="true">
+          {initialOf(me.user.name === '' ? me.user.email : me.user.name)}
+        </span>
+        <UserMenu name={me.user.name} email={me.user.email} />
+      </div>
+    </>
+  );
+
+  return (
+    <AppFrame sidebar={sidebar} topbar={topbar}>
+      {children}
+    </AppFrame>
   );
 }

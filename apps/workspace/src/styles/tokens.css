@@ -134,6 +134,26 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --easing: cubic-bezier(0.2, 0, 0, 1);
+  /* Workspace shell and dashboard: surface and accent tokens of the redesign. */
+  --ws-page: #07050d;
+  --ws-glass: rgb(255 255 255 / 0.05);
+  --ws-glass-hover: rgb(255 255 255 / 0.08);
+  --ws-glass-border: rgb(255 255 255 / 0.1);
+  --ws-frame: rgb(139 92 246 / 0.22);
+  --ws-violet-glow: rgb(124 58 237 / 0.45);
+  --ws-violet-500: #8b5cf6;
+  --ws-violet-400: #a78bfa;
+  --ws-violet-300: #c4b5fd;
+  --ws-hero-start: #5b21b6;
+  --ws-hero-end: #3b0764;
+  --ws-text: #ffffff;
+  --ws-text-muted: #a1a1b5;
+  --ws-button-bg: #ffffff;
+  --ws-cube-hi: rgb(255 255 255 / 0.35);
+  --ws-cube-lo: rgb(255 255 255 / 0.04);
+  --ws-glass-strong: rgb(255 255 255 / 0.12);
+  --ws-glass-edge: rgb(255 255 255 / 0.3);
+  --ws-glass-shadow: rgb(0 0 0 / 0.9);
 }
 
 @media (prefers-reduced-motion: reduce) {
