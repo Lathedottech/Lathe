@@ -16,4 +16,12 @@ export const REPAIR_DENIED_WRITE_GLOBS = [
   '**/tsconfig*.json',
   '**/eslint.config.*',
   '**/package.json',
+  '**/pnpm-lock.yaml',
+  '**/package-lock.json',
+  '**/yarn.lock',
+  '**/npm-shrinkwrap.json',
+  '**/.gitattributes',
+  '**/.gitmodules',
+  '**/.git/**',
+  '**/.npmrc',
 ] as const;
