@@ -24,7 +24,7 @@ export function Navbar({ brand, links, signUp, primary }: NavbarProps) {
     <header className={styles.navbar}>
       <a href="/" className={styles.brand}>
         <LogoMark size={64} />
-        <span className={styles.wordmark}>{brand}</span>
+        <span className={styles.brandText}><span className={styles.wordmark}>{brand}</span><span className={styles.brandSub}>Mini Software Factory</span></span>
       </a>
 
       <nav aria-label="Main" className={styles.navLinks}>

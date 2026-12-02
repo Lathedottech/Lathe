@@ -24,7 +24,7 @@ export function Footer({ brand, tagline, columns, social }: FooterProps) {
       <div className={styles.footerBrand}>
         <a href="/" className={styles.brand}>
           <LogoMark size={48} />
-          <span className={styles.wordmark}>{brand}</span>
+          <span className={styles.brandText}><span className={styles.wordmark}>{brand}</span><span className={styles.brandSub}>Mini Software Factory</span></span>
         </a>
         <p className={styles.footerTagline}>{tagline}</p>
       </div>

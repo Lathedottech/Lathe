@@ -55,11 +55,11 @@ export function evidenceUrl(evidence: string): string {
   return `${REPO_URL}/${isDir ? 'tree' : 'blob'}/main/${evidence}`;
 }
 
-export const GET_STARTED_URL = `${REPO_URL}#quickstart`;
+export const GET_STARTED_URL = '/sign-in';
 
 export const BRAND = {
   name: 'Lathe',
-  tagline: 'Agentic Software Factory',
+  tagline: 'Mini Software Factory',
 } as const;
 
 export const HERO = {
@@ -206,7 +206,7 @@ export const FOOTER_COLUMNS = [
     title: 'Resources',
     links: [
       { label: 'Docs', href: `${REPO_URL}/blob/main/README.md` },
-      { label: 'Quickstart', href: GET_STARTED_URL },
+      { label: 'Quickstart', href: `${REPO_URL}#quickstart` },
       { label: 'Kiro usage', href: `${REPO_URL}/blob/main/docs/kiro-usage.md` },
     ],
   },

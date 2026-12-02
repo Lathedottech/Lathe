@@ -902,3 +902,6 @@
 .hero + .section {
   margin-top: calc(-1 * var(--space-7));
 }
+.brandText { display: flex; flex-direction: column; line-height: 1.15; }
+.brandSub { font-size: 0.7rem; color: var(--mk-text-muted); letter-spacing: 0.02em; }
+

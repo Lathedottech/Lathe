@@ -444,3 +444,6 @@
     transition: none;
   }
 }
+.brandText { display: flex; flex-direction: column; line-height: 1.15; }
+.brandSub { font-size: 0.7rem; color: var(--ws-text-muted); letter-spacing: 0.02em; }
+

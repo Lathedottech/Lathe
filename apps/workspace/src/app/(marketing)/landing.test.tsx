@@ -114,6 +114,7 @@ describe('links', () => {
         !(
           h.startsWith('#') ||
           h === '/' ||
+          h === '/sign-in' ||
           h === REPO_URL ||
           h.startsWith(`${REPO_URL}/`) ||
           h.startsWith(`${REPO_URL}#`)

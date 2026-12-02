@@ -14,6 +14,8 @@ const engine = parseEngineUrl(process.env['LATHE_ENGINE_URL']);
 
 const config: NextConfig = {
   reactStrictMode: true,
+  // No Next.js dev badge.
+  devIndicators: false,
   // No `X-Powered-By: Next.js` header.
   poweredByHeader: false,
   // Workspace types come from shared-contracts as TypeScript source.
