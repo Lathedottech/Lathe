@@ -7,6 +7,7 @@ import type {
 import { hashContent } from '../approvals/index.js';
 import { PlanDraft, validatePlan } from '../domain/plan.js';
 import type { SpecDocument } from '../domain/spec.js';
+import { describeAgentError } from './error-detail.js';
 import { redactString, type EvidenceLog } from '../evidence/index.js';
 import type { EngineCapability } from '../orchestrator/capability.js';
 import { RunStateError, transitionRun, type RunStore } from '../orchestrator/index.js';
@@ -178,7 +179,7 @@ async function runSession(deps: PlanStepDeps, runId: string, prompt: string): Pr
     return {
       kind: 'error',
       reason: 'plan_agent_error',
-      detail: error instanceof Error ? error.name : 'unknown error',
+      detail: describeAgentError(error),
     };
   } finally {
     if (timer !== undefined) clearTimeout(timer);

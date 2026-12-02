@@ -4,7 +4,9 @@ import { SandboxError } from './errors.js';
 /**
  * Hosts Kiro needs, from kiro.dev "Firewalls, proxies and data perimeters"
  * (docs/spikes/kiro-acp.md, finding 4). Device-flow login hosts are not included:
- * agent sandboxes reuse an existing session and never log in.
+ * agent sandboxes reuse an existing session and never log in. The AWS SSO OIDC token
+ * endpoint is included because a Builder ID session renews its short-lived access token
+ * there (refresh only; device authorization still needs the excluded login hosts).
  */
 export const KIRO_EGRESS_HOSTS: readonly string[] = [
   'runtime.us-east-1.kiro.dev',
@@ -13,6 +15,7 @@ export const KIRO_EGRESS_HOSTS: readonly string[] = [
   'management.us-east-1.kiro.dev',
   'telemetry.us-east-1.kiro.dev',
   'app.kiro.dev',
+  'oidc.us-east-1.amazonaws.com',
 ];
 
 export const PROXY_PORT = 8888;

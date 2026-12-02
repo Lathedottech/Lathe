@@ -431,6 +431,12 @@ class AcpSession implements KiroSession {
       this.protocolError('invalid session/update');
       return;
     }
+    // Kiro may announce session state (for example available commands) before its
+    // session/new response arrives. Nothing has been prompted yet, so drop it.
+    if (this.id === 'pending') {
+      this.ignore('session/update:before-session');
+      return;
+    }
     if (p.data.sessionId !== this.id) {
       this.protocolError('session/update for another session');
       return;

@@ -11,6 +11,7 @@ import {
 import type { ApprovalCheck } from '../approvals/index.js';
 import { executionOrder, type PlanDraft } from '../domain/plan.js';
 import type { SpecDocument } from '../domain/spec.js';
+import { describeAgentError } from './error-detail.js';
 import { redactString, sha256Hex, type EvidenceLog } from '../evidence/index.js';
 import type { EngineCapability } from '../orchestrator/capability.js';
 import { RunStateError, transitionRun, type RunStore } from '../orchestrator/index.js';
@@ -417,7 +418,7 @@ async function runTask(
     return {
       kind: 'error',
       reason: 'build_agent_error',
-      detail: error instanceof Error ? error.name : 'unknown error',
+      detail: describeAgentError(error),
     };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
