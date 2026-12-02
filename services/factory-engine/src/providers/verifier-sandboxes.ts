@@ -257,7 +257,7 @@ export function createVerifierSandboxProvider(
     const dbUrl = `postgres://postgres:${dbPassword}@${POSTGRES_ALIAS}:5432/${POSTGRES_DB}`;
     let hashes: { harnessSha256: string; policySha256: string } | undefined;
     let killed = false;
-    let image = '';
+    let image: string;
     const execIn = (
       argv: readonly string[],
       timeoutMs: number,
