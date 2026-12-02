@@ -14,7 +14,7 @@
   --text-85: color-mix(in srgb, var(--color-white) 85%, transparent);
   --text-65: color-mix(in srgb, var(--color-white) 65%, transparent);
   --gutter: var(--space-5);
-  --section-gap: 7.5rem;
+  --section-gap: 6rem;
   position: relative;
   overflow-x: clip;
   background:
@@ -105,7 +105,36 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   align-items: center;
   gap: var(--gutter);
-  min-height: 88vh;
+  min-height: 34rem;
+  padding-top: var(--space-6);
+}
+.heroBand {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.kiroSlot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 6rem;
+  min-height: 4rem;
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--glass-edge-hover);
+  border-radius: 1rem;
+  background: var(--glass-strong);
+  font-size: 1.5rem;
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
 }
 .heroCopy {
   display: flex;
@@ -157,7 +186,8 @@
 }
 .heroMark {
   position: relative;
-  width: min(100%, 22.5rem);
+  width: min(115%, 30rem);
+  max-width: none;
   height: auto;
   border: 0;
   background: none;
@@ -246,37 +276,36 @@
   position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--gutter);
+  gap: 0;
   margin: 0;
-  padding: 0;
+  padding: var(--space-5) 0;
   list-style: none;
-}
-.steps::before {
-  content: '';
-  position: absolute;
-  top: 3.25rem;
-  left: 12%;
-  right: 12%;
-  height: 1px;
-  background: color-mix(in srgb, var(--color-white) 22%, transparent);
+  border-top: var(--border-width) solid var(--glass-edge);
 }
 .step {
-  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: 0 var(--space-5);
+  border-left: var(--border-width) solid var(--glass-edge-hover);
+}
+.step:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.stepIcon {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-primary);
+}
+.stepIcon svg {
+  width: 2rem;
+  height: 2rem;
+}
+.stepBody {
   display: flex;
   flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-5);
-  border: var(--border-width) solid var(--glass-edge);
-  border-radius: 1rem;
-  background-color: var(--surface-page);
-  background-image: linear-gradient(var(--glass-strong), var(--glass));
-  transition:
-    transform 0.2s,
-    border-color 0.2s;
-}
-.step:hover {
-  transform: translateY(-4px);
-  border-color: var(--glass-edge-hover);
+  gap: var(--space-1);
 }
 .stepTop {
   display: flex;
@@ -661,6 +690,25 @@
   .band {
     flex-direction: column;
     align-items: flex-start;
+  }
+}
+
+@media (max-width: 1023px) {
+  .steps {
+    row-gap: var(--space-5);
+  }
+  .step:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (max-width: 767px) {
+  .step {
+    padding: 0;
+    border-left: 0;
+  }
+  .heroMark {
+    width: min(80%, 16rem);
   }
 }
 

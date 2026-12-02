@@ -80,14 +80,6 @@ function LinkButton({
   );
 }
 
-function IconCircle({ name }: { name: IconName }) {
-  return (
-    <span className={styles.iconCircle}>
-      <Icon name={name} />
-    </span>
-  );
-}
-
 /** A glass card that links to evidence or code. Equal heights come from the grid. */
 function LinkCard({
   href,
@@ -196,7 +188,8 @@ export default function LandingPage() {
       />
 
       <main id="main" className={styles.main}>
-        <section id="product" className={styles.hero} aria-labelledby="hero-title">
+        <section id="product" className={styles.heroBand} aria-labelledby="hero-title">
+          <div className={styles.hero}>
           <div className={styles.heroCopy}>
             <p className={styles.eyebrow}>{HERO.pill}</p>
             <h1 id="hero-title" className={styles.heroTitle}>
@@ -229,27 +222,67 @@ export default function LandingPage() {
               unoptimized
             />
           </div>
-        </section>
-
-        <section id="how-it-works" className={styles.section} aria-labelledby="how-title">
-          <div className={styles.sectionHead}>
-            <h2 id="how-title">How it works</h2>
-            <p className={styles.sectionLead}>
-              Four steps. The agent never sees the gate that judges its work.
-            </p>
           </div>
-          <ol className={styles.steps}>
+          <h2 id="how-title" className={styles.srOnly}>
+            How it works
+          </h2>
+          <ol id="how-it-works" className={styles.steps}>
             {STEPS.map((s, i) => (
               <li key={s.id} className={styles.step}>
-                <div className={styles.stepTop}>
-                  <IconCircle name={s.icon} />
-                  <span className={styles.stepNumber}>{String(i + 1).padStart(2, '0')}</span>
+                <span className={styles.stepIcon}>
+                  <Icon name={s.icon} />
+                </span>
+                <div className={styles.stepBody}>
+                  <h3 className={styles.stepTitle}>
+                    <span className={styles.stepNumber}>{String(i + 1).padStart(2, '0')}</span>{' '}
+                    {s.name}
+                  </h3>
+                  <p className={styles.stepText}>{s.text}</p>
                 </div>
-                <h3 className={styles.stepTitle}>{s.name}</h3>
-                <p className={styles.stepText}>{s.text}</p>
               </li>
             ))}
           </ol>
+        </section>
+
+        <section id="solutions" className={styles.section} aria-labelledby="apps-title">
+          <div className={styles.sectionHead}>
+            <h2 id="apps-title">Solutions</h2>
+            <p className={styles.sectionLead}>
+              Ready-to-use applications built on a shared foundation.
+            </p>
+          </div>
+          <div className={styles.grid2}>
+            {APPS.map((a) => (
+              <LinkCard
+                key={a.id}
+                href={`${REPO_URL}/tree/main/${APP_FOLDER[a.id] ?? ''}`}
+                icon={APP_ICON[a.id] ?? 'foundation'}
+                title={a.title}
+                text={a.text}
+              />
+            ))}
+          </div>
+        </section>
+
+        <section id="platform" className={styles.section} aria-labelledby="platform-title">
+          <div className={styles.sectionHead}>
+            <h2 id="platform-title">The Lathe Platform</h2>
+            <p className={styles.sectionLead}>
+              A modular foundation to build, run and verify multiple applications. Agents and
+              verifiers run in separate, short-lived containers.
+            </p>
+          </div>
+          <div className={styles.grid4}>
+            {PLATFORM.map((p) => (
+              <LinkCard
+                key={p.id}
+                href={evidenceUrl(p.evidence[0] ?? '')}
+                icon={p.icon}
+                title={p.title}
+                text={p.text}
+              />
+            ))}
+          </div>
         </section>
 
         <section id="planted-bug" className={styles.section} aria-labelledby="bug-title">
@@ -297,47 +330,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <section id="solutions" className={styles.section} aria-labelledby="apps-title">
-          <div className={styles.sectionHead}>
-            <h2 id="apps-title">Solutions</h2>
-            <p className={styles.sectionLead}>
-              Ready-to-use applications built on a shared foundation.
-            </p>
-          </div>
-          <div className={styles.grid2}>
-            {APPS.map((a) => (
-              <LinkCard
-                key={a.id}
-                href={`${REPO_URL}/tree/main/${APP_FOLDER[a.id] ?? ''}`}
-                icon={APP_ICON[a.id] ?? 'foundation'}
-                title={a.title}
-                text={a.text}
-              />
-            ))}
-          </div>
-        </section>
-
-        <section id="platform" className={styles.section} aria-labelledby="platform-title">
-          <div className={styles.sectionHead}>
-            <h2 id="platform-title">The Lathe Platform</h2>
-            <p className={styles.sectionLead}>
-              A modular foundation to build, run and verify multiple applications. Agents and
-              verifiers run in separate, short-lived containers.
-            </p>
-          </div>
-          <div className={styles.grid4}>
-            {PLATFORM.map((p) => (
-              <LinkCard
-                key={p.id}
-                href={evidenceUrl(p.evidence[0] ?? '')}
-                icon={p.icon}
-                title={p.title}
-                text={p.text}
-              />
-            ))}
-          </div>
-        </section>
-
         <section id="status" className={styles.section} aria-labelledby="status-title">
           <div className={styles.sectionHead}>
             <h2 id="status-title">Status</h2>
@@ -347,6 +339,10 @@ export default function LandingPage() {
         </section>
 
         <section className={styles.band} aria-label="Built with Kiro">
+          {/* Official Kiro mark needed at public/brand/kiro-logo.svg. Deliberately not drawn here. */}
+          <span className={styles.kiroSlot} data-slot="kiro-logo">
+            Kiro
+          </span>
           <div className={styles.bandCopy}>
             <p className={styles.bandText}>
               Built with Kiro: specs, steering, hooks and custom agents. Kiro also runs inside Lathe
