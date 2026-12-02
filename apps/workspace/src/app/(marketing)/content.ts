@@ -1,24 +1,35 @@
 /**
  * Every claim the landing page makes (task P9-01), with the repository artifact
- * that proves it. The page renders only from this file, so no sentence can
- * reach the page without an entry here.
+ * that proves it. The page renders only from this file, so no sentence about Lathe
+ * can reach the page without an entry here.
  *
  * Rules (docs/design/landing-claims.md):
- * - `built`: merged on `main` with tests. Evidence is repository paths on `main`.
- * - `in-progress`: code exists in an open pull request. Evidence includes the PR URL.
+ * - `built`: merged on `main` with tests. Evidence is repository paths.
+ * - `in-progress`: partly merged, or in an open pull request. Evidence may be a pull request.
  * - `planned`: designed, not built. Evidence is the design document.
  * - No pricing, no invented numbers, no "production ready", no deployment claims.
  *
  * `landing.test.tsx` checks that every evidence path exists and that
- * docs/design/landing-claims.md lists every claim id.
+ * docs/design/landing-claims.md lists every claim id with the same status.
  */
 
 export const REPO_URL = 'https://github.com/Lathedottech/Lathe';
 
-/** Demo video link. Keep empty until the video exists: the button renders only when set. */
-export const DEMO_VIDEO_URL = '';
-
 export type ClaimStatus = 'built' | 'in-progress' | 'planned';
+
+/** Icons drawn by `components/marketing/icons.tsx`. Named here so the copy stays in one file. */
+export type IconName =
+  | 'file-text'
+  | 'code'
+  | 'shield-check'
+  | 'package'
+  | 'ghost'
+  | 'target'
+  | 'sparkles'
+  | 'users'
+  | 'briefcase'
+  | 'terminal'
+  | 'box';
 
 export interface Claim {
   /** Stable id, listed in docs/design/landing-claims.md. */
@@ -26,16 +37,10 @@ export interface Claim {
   readonly title: string;
   readonly text: string;
   readonly status: ClaimStatus;
-  /** Repository paths (relative to the root) and, for `in-progress`, a pull request URL. */
+  /** Repository paths (relative to the root) or, for `in-progress`, a pull request URL. */
   readonly evidence: readonly string[];
+  readonly icon: IconName;
 }
-
-/** Short labels for the status strip. */
-export const STATUS_SHORT: Readonly<Record<ClaimStatus, string>> = {
-  built: 'Built',
-  'in-progress': 'In review',
-  planned: 'Planned',
-};
 
 export const STATUS_LABEL: Readonly<Record<ClaimStatus, string>> = {
   built: 'Built and tested',
@@ -50,219 +55,176 @@ export function evidenceUrl(evidence: string): string {
   return `${REPO_URL}/${isDir ? 'tree' : 'blob'}/main/${evidence}`;
 }
 
+export const GET_STARTED_URL = `${REPO_URL}#quickstart`;
+
+export const BRAND = {
+  name: 'Lathe',
+  tagline: 'Agentic Software Factory',
+} as const;
+
 export const HERO = {
-  pill: 'Agentic Software Factory · Pre-alpha · Kiroween 2026',
-  title: 'Lathe: your Mini Software Factory',
-  sub: 'Build, verify and deliver applications with AI agents.',
-  lead: 'An agent writes the code. Lathe verifies it with deterministic gates the agent cannot edit, and a human approves what ships.',
-  metaTitle: 'Lathe, Mini Software Factory',
-  metaDescription:
-    'Lathe, Mini Software Factory. Build, verify and deliver applications with AI agents. Deterministic gates the agent cannot edit, and a human approves what ships.',
+  /** The task's hero line (IMPLEMENTATION_PLAN.md, P9-01), shown as the badge. */
+  badge: 'Your Mini Software Factory',
+  title: 'Build, verify and deliver applications with AI agents',
+  lead: 'Lathe is a software factory built around Kiro. An agent turns a spec into code, Lathe checks it with gates the agent cannot edit, and a person approves a draft pull request.',
+  primary: { label: 'Get started', href: GET_STARTED_URL },
+  /** Not a link yet: the demo video is published after the demo is recorded (P10-04). */
+  secondary: { label: 'Watch demo' },
 } as const;
 
-export type StepIcon = 'specify' | 'build' | 'verify' | 'deliver';
-
-export interface StepClaim extends Claim {
-  readonly icon: StepIcon;
-  readonly name: string;
-}
-
-/** The four steps of the loop. Status is per step; the loop as a whole is `WORKFLOW`. */
-export const STEPS: readonly StepClaim[] = [
-  {
-    id: 'step-specify',
-    icon: 'specify',
-    name: 'Specify',
-    title: 'Specify',
-    text: 'A human writes the spec. A planner agent drafts the task plan and a human approves it.',
-    status: 'built',
-    evidence: [
-      'services/factory-engine/src/pipeline/plan.ts',
-      'services/factory-engine/src/pipeline/plan.test.ts',
-      'services/factory-engine/src/approvals/approvals.ts',
-    ],
-  },
-  {
-    id: 'step-build',
-    icon: 'build',
-    name: 'Build',
-    title: 'Build',
-    text: 'A builder agent changes code in a fresh sandbox. The Engine rejects patches outside the plan.',
-    status: 'built',
-    evidence: [
-      'services/factory-engine/src/pipeline/build.ts',
-      'services/factory-engine/src/pipeline/build.test.ts',
-      'integrations/kiro/src/sandbox/docker-sandbox.ts',
-    ],
-  },
-  {
-    id: 'step-verify',
-    icon: 'verify',
-    name: 'Verify',
-    title: 'Verify',
-    text: 'A fresh container re-runs every gate. Only the Engine records a pass. Failures go to a bounded repair agent.',
-    status: 'in-progress',
-    evidence: [
-      `${REPO_URL}/pull/45`,
-      'packages/verification-harness/src/runner.ts',
-      'packages/verification-harness/suites/tenant-isolation/run.ts',
-    ],
-  },
-  {
-    id: 'step-deliver',
-    icon: 'deliver',
-    name: 'Deliver',
-    title: 'Deliver',
-    text: 'The Engine opens a draft pull request with evidence. A human reviews and merges it.',
-    status: 'in-progress',
-    evidence: [`${REPO_URL}/pull/53`, 'docs/architecture/06-github-delivery.md'],
-  },
-];
-
-/** The loop as a whole. In review until a real end-to-end run is recorded (task P5-07). */
-export const WORKFLOW: Claim = {
+/** The loop, as designed. Plan and build are merged; verify, repair and delivery are in review. */
+export const WORKFLOW = {
   id: 'workflow-loop',
-  title: 'The whole loop',
-  text: 'Plan and build are on main. Independent verification, repair, demo fault injection and delivery are in review. A full run from spec to draft pull request, with real Kiro, has not been recorded yet.',
-  status: 'in-progress',
+  status: 'in-progress' as ClaimStatus,
+  /** Used as the section's accessible name only; the page shows no heading for it. */
+  title: 'How it works',
   evidence: [
+    'services/factory-engine/src/orchestrator/state-machine.ts',
+    'services/factory-engine/src/pipeline/plan.ts',
+    'services/factory-engine/src/pipeline/build.ts',
     `${REPO_URL}/pull/45`,
-    `${REPO_URL}/pull/53`,
-    'docs/architecture/05-verification-repair-loop.md',
   ],
-};
-
-export const APPS: readonly Claim[] = [
-  {
-    id: 'app-support-desk',
-    title: 'Support Desk',
-    text: 'Tickets with due times and breach status, requester and staff views, built on the foundation.',
-    status: 'built',
-    evidence: [
-      'apps/support-desk/src/server/app.integration.test.ts',
-      'apps/support-desk/src/sla/sla.test.ts',
-      'docs/reports/P6-05-frontend.md',
-    ],
-  },
-  {
-    id: 'app-team-operations',
-    title: 'Team Operations',
-    text: 'Teams, projects and tasks with scoped visibility, built on the same foundation.',
-    status: 'built',
-    evidence: [
-      'apps/team-operations/src/server/app.integration.test.ts',
-      'docs/reports/P7-02-backend.md',
-      'docs/reports/P7-04-frontend.md',
-    ],
-  },
-];
-
-export type PlatformIcon = 'foundation' | 'kiro' | 'verification' | 'agents';
-
-export interface PlatformClaim extends Claim {
-  readonly icon: PlatformIcon;
-}
-
-export const PLATFORM: readonly PlatformClaim[] = [
-  {
-    id: 'platform-foundation',
-    icon: 'foundation',
-    title: 'Application Foundation',
-    text: 'Sign-in, organizations, roles, row-level security for every tenant table, deny-by-default actions and an append-only audit log.',
-    status: 'built',
-    evidence: [
-      'packages/application-foundation/migrations/0002_tenancy_rls.sql',
-      'packages/application-foundation/src/tenancy/tenancy.integration.test.ts',
-      'packages/application-foundation/src/authz/authz.integration.test.ts',
-      'packages/application-foundation/src/audit/audit.ts',
-    ],
-  },
-  {
-    id: 'platform-kiro',
-    icon: 'kiro',
-    title: 'Kiro Integration',
-    text: 'Kiro CLI over the Agent Client Protocol in a hardened container: no root, no added capabilities, read-only file system, egress allow-list, no MCP servers.',
-    status: 'built',
-    evidence: [
-      'integrations/kiro/src/adapter.ts',
-      'integrations/kiro/src/sandbox/docker-args.test.ts',
-      'integrations/kiro/agents/builder.json',
-      'docs/spikes/kiro-acp.md',
-    ],
-  },
-  {
-    id: 'platform-verification',
-    icon: 'verification',
-    title: 'Verification',
-    text: 'Deterministic gates agents cannot edit: protected paths, build and test integrity, tenant isolation, and the RBAC matrix with deny-by-default.',
-    status: 'built',
-    evidence: [
-      'packages/verification-harness/src/gates/protected-paths.ts',
-      'packages/verification-harness/suites/tenant-isolation/tenant-isolation.test.ts',
-      'packages/verification-harness/suites/rbac/rbac.test.ts',
-    ],
-  },
-  {
-    id: 'platform-agents',
-    icon: 'agents',
-    title: 'Agent Roles',
-    text: 'A Planner drafts the task plan, a Builder changes code, and a Repair agent fixes failures from gate evidence. Each role has its own profile and write paths.',
-    status: 'built',
-    evidence: [
-      'integrations/kiro/agents/planner.json',
-      'integrations/kiro/agents/builder.json',
-      'integrations/kiro/agents/repair.json',
-    ],
-  },
-];
-
-export const KIRO: Claim = {
-  id: 'kiro-dev-time',
-  title: 'Built with Kiro',
-  text: 'Lathe is built with Kiro: specs, steering files, hooks and custom agents, each agent limited to the folders it owns. All of it is in the repository.',
-  status: 'built',
-  evidence: ['.kiro/agents', '.kiro/steering', '.kiro/specs', 'docs/kiro-usage.md'],
-};
-
-export const NAV = [
-  { href: '#product', label: 'Product' },
-  { href: '#solutions', label: 'Solutions' },
-  { href: '#platform', label: 'Platform' },
-  { href: `${REPO_URL}/blob/main/README.md`, label: 'Docs' },
-  { href: REPO_URL, label: 'GitHub' },
-] as const;
-
-/** The planted-bug section. Illustrates the demo scenario (P5-07); its status is WORKFLOW's. */
-export const PLANTED = {
-  gate: 'tenant-isolation gate',
-  scare: "Boo. Org B can read Org A's tickets.",
-  label: 'injected by Lathe',
-  timeline: [
-    'Gate caught it',
-    'Kiro repaired it',
-    'Fresh verifier passed',
-    'Human approved the draft PR',
+  steps: [
+    {
+      name: 'Specify',
+      icon: 'file-text' as IconName,
+      text: 'Write a spec. An agent drafts a plan, and a person approves it.',
+    },
+    {
+      name: 'Build',
+      icon: 'code' as IconName,
+      text: 'A Kiro agent writes the change inside an isolated container.',
+    },
+    {
+      name: 'Verify',
+      icon: 'shield-check' as IconName,
+      text: 'A fresh container re-runs gates the agent cannot edit.',
+    },
+    {
+      name: 'Deliver',
+      icon: 'package' as IconName,
+      text: 'A draft pull request with evidence, for a person to merge.',
+    },
   ],
-  honest: 'This is the demo loop. A full run with real Kiro is being recorded.',
 } as const;
 
-export const SIGN_IN_URL = '/sign-in';
+export const KIROWEEN = {
+  title: 'Kiroween 2026',
+  subtitle: 'Built for the Kiroween 2026 hackathon, Skeleton Crew category.',
+  cards: [
+    {
+      id: 'kiroween-problem',
+      title: 'A real problem',
+      text: 'Agents can write code, but nothing stops them from grading their own work. In Lathe the gates live where the agent cannot write, and only the Engine records a pass.',
+      status: 'built',
+      icon: 'target',
+      evidence: [
+        'packages/verification-harness/src/gates/protected-paths.ts',
+        'services/factory-engine/src/pipeline/protected-paths.ts',
+      ],
+    },
+    {
+      id: 'kiroween-playful',
+      title: 'Playful and easy',
+      text: 'Calm screens with one clear next step. A ghost guide that explains each run step, and reacts when a gate catches the injected bug, is planned.',
+      status: 'planned',
+      icon: 'sparkles',
+      evidence: ['docs/handoffs/architect-to-frontend-ui-reference.md'],
+    },
+    {
+      id: 'kiroween-impact',
+      title: 'Lasting impact',
+      text: 'Open source under the MIT License. The skeleton (sign-in, organizations, roles, tenant isolation and audit) can start any multi-tenant app.',
+      status: 'built',
+      icon: 'users',
+      evidence: [
+        'LICENSE',
+        'templates/app-starter',
+        'packages/application-foundation/src/index.ts',
+      ],
+    },
+  ] satisfies readonly Claim[],
+} as const;
 
-export const KIRO_USAGE_URL = `${REPO_URL}/blob/main/docs/kiro-usage.md`;
+export const BUILT_WITH_KIRO = {
+  id: 'kiro-dev-time',
+  status: 'built' as ClaimStatus,
+  title: 'Built with Kiro',
+  subtitle:
+    'Lathe itself is built by Kiro agents, each limited to the folders it owns. Everything below is in the repository.',
+  evidence: ['.kiro/specs', '.kiro/hooks', '.kiro/steering', '.kiro/agents', 'docs/kiro-usage.md'],
+  chips: [
+    { label: 'Kiro specs', detail: 'architecture and tasks', path: '.kiro/specs' },
+    { label: 'Kiro hooks', detail: 'automation and checks', path: '.kiro/hooks' },
+    { label: 'Steering docs', detail: 'project context and rules', path: '.kiro/steering' },
+    { label: '.kiro directory', detail: 'included in the repository', path: '.kiro' },
+  ],
+} as const;
 
-export const FOOTER_LINKS = [
-  { href: REPO_URL, label: 'GitHub' },
+/** Logo of Kiro, shown in the Kiroween panel. Served from public/brand. */
+export const KIRO_LOGO_SRC = '/brand/kiro-logo.svg';
+
+export const FINAL_CTA = {
+  title: 'Follow the build',
+  text: 'The code, the decisions and the evidence are in the open.',
+  primary: { label: 'Get started', href: GET_STARTED_URL },
+  secondary: { label: 'Read the docs', href: `${REPO_URL}/blob/main/README.md` },
+} as const;
+
+/** Top navigation. Each target is a section of this page or a file in the repository. */
+export const NAV = [
+  { href: '#how-it-works', label: 'Product' },
+  { href: '#kiroween', label: 'Solutions' },
+  { href: '#kiro', label: 'Platform' },
   { href: `${REPO_URL}/blob/main/README.md`, label: 'Docs' },
-  { href: `${REPO_URL}/blob/main/ARCHITECTURE.md`, label: 'Architecture' },
-  { href: `${REPO_URL}/blob/main/SECURITY.md`, label: 'Security' },
-  { href: `${REPO_URL}/blob/main/LICENSE`, label: 'MIT License' },
+  // No blog exists yet. Points at the repository until one does.
+  { href: REPO_URL, label: 'Blog' },
 ] as const;
 
-/** Every claim on the page, for the claims test. */
+export const NAV_ACTIONS = {
+  signUp: { label: 'Sign up', href: GET_STARTED_URL },
+  primary: { label: 'Get started', href: GET_STARTED_URL },
+} as const;
+
+export const FOOTER_COLUMNS = [
+  {
+    title: 'Product',
+    links: [
+      { label: 'How it works', href: '#how-it-works' },
+      { label: 'Built with Kiro', href: '#kiro' },
+    ],
+  },
+  {
+    title: 'Platform',
+    links: [
+      { label: 'Architecture', href: `${REPO_URL}/blob/main/ARCHITECTURE.md` },
+      { label: 'Security', href: `${REPO_URL}/blob/main/SECURITY.md` },
+      { label: 'Roadmap', href: `${REPO_URL}/blob/main/ROADMAP.md` },
+    ],
+  },
+  {
+    title: 'Resources',
+    links: [
+      { label: 'Docs', href: `${REPO_URL}/blob/main/README.md` },
+      { label: 'Quickstart', href: GET_STARTED_URL },
+      { label: 'Kiro usage', href: `${REPO_URL}/blob/main/docs/kiro-usage.md` },
+    ],
+  },
+  {
+    title: 'Project',
+    links: [
+      { label: 'GitHub', href: REPO_URL },
+      { label: 'Contributing', href: `${REPO_URL}/blob/main/CONTRIBUTING.md` },
+      { label: 'MIT License', href: `${REPO_URL}/blob/main/LICENSE` },
+    ],
+  },
+] as const;
+
+export const SOCIAL = [{ label: 'Lathe on GitHub', href: REPO_URL, icon: 'github' }] as const;
+
+/** Every claim on the page, for the claims test. Each one renders exactly one status. */
 export const ALL_CLAIMS: readonly Pick<Claim, 'id' | 'status' | 'evidence'>[] = [
-  ...STEPS,
   WORKFLOW,
-  ...APPS,
-  ...PLATFORM,
-  KIRO,
+  ...KIROWEEN.cards,
+  BUILT_WITH_KIRO,
 ];

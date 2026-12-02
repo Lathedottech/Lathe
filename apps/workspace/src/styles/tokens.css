@@ -117,7 +117,7 @@
   --grid-columns: 12;
   --grid-gutter: var(--space-5);
   --content-max: 80rem;
-  --sidebar-width: 15.5rem;
+  --sidebar-width: 15rem;
   --sidebar-collapsed: 4rem;
   --topbar-height: 3.5rem;
 
@@ -134,66 +134,26 @@
   --duration-fast: 120ms;
   --duration-normal: 200ms;
   --easing: cubic-bezier(0.2, 0, 0, 1);
-
-  /* Monochrome Workspace theme (P9-10). Applied by `.theme-mono` below, so the public pages keep the base palette. */
-  --mono-page: #070708;
-  --mono-raised: #0f0f11;
-  --mono-sunken: #151517;
-  --mono-hover: #1f1f23;
-  --mono-active: #26262b;
-  --mono-border: #2b2b31;
-  --mono-action: var(--color-white);
-  --mono-action-hover: var(--color-gray-200);
-  --mono-on-action: var(--color-black);
-  --mono-secondary: #1c1c20;
-  --mono-secondary-hover: #27272c;
-  /* The brightest point of a glass card (7% white over raised). Used by the contrast test. */
-  --mono-glass-top: #202022;
-}
-
-/* Workspace and sign-in: dark monochrome, silver and white highlights, soft glass cards. */
-.theme-mono {
-  --surface-page: var(--mono-page);
-  --surface-raised: var(--mono-raised);
-  --surface-sunken: var(--mono-sunken);
-  --surface-hover: var(--mono-hover);
-  --surface-accent: var(--mono-active);
-  --text-accent: var(--color-gray-200);
-  --text-on-accent: var(--mono-on-action);
-  --border-subtle: var(--mono-border);
-  --border-default: var(--color-charcoal-500);
-  --focus-ring: var(--color-white);
-  --action-primary: var(--mono-action);
-  --action-primary-hover: var(--mono-action-hover);
-  --action-secondary: var(--mono-secondary);
-  --action-secondary-hover: var(--mono-secondary-hover);
-
-  /* Glass: a faint white gradient over the page, a bright hairline on top. */
-  --glass-bg: linear-gradient(150deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.015));
-  --glass-border: rgb(255 255 255 / 0.12);
-  --glass-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 16px 40px rgb(0 0 0 / 0.45);
-  /* Sign-in card, active nav fill, soft glows. */
-  --card-fill: rgb(255 255 255 / 0.04);
-  --card-border: rgb(255 255 255 / 0.08);
-  --active-fill: rgb(255 255 255 / 0.08);
-  --signin-glow: radial-gradient(34rem 26rem at 50% 38%, rgb(255 255 255 / 0.09), transparent 70%);
-  --hero-glow: radial-gradient(18rem 14rem at 88% 50%, rgb(255 255 255 / 0.1), transparent 70%);
-  /* Monochrome status: white and grey. Red stays for failed gates and the injected pill. */
-  --status-success-text: var(--color-white);
-  --status-success-bg: var(--mono-active);
-  --status-info-text: var(--color-white);
-  --status-info-bg: var(--mono-hover);
-  --status-warning-text: var(--color-gray-200);
-  --status-warning-bg: var(--mono-secondary);
-  --status-neutral-text: var(--color-gray-300);
-  --status-neutral-bg: var(--mono-secondary);
-  --page-glow:
-    radial-gradient(60rem 30rem at 85% -10%, rgb(255 255 255 / 0.07), transparent 60%),
-    radial-gradient(40rem 24rem at 0% 100%, rgb(255 255 255 / 0.04), transparent 60%);
-
-  background-color: var(--surface-page);
-  background-image: var(--page-glow);
-  color: var(--text-primary);
+  /* Workspace shell and dashboard: surface and accent tokens of the redesign. */
+  --ws-page: #07050d;
+  --ws-glass: rgb(255 255 255 / 0.05);
+  --ws-glass-hover: rgb(255 255 255 / 0.08);
+  --ws-glass-border: rgb(255 255 255 / 0.1);
+  --ws-frame: rgb(139 92 246 / 0.22);
+  --ws-violet-glow: rgb(124 58 237 / 0.45);
+  --ws-violet-500: #8b5cf6;
+  --ws-violet-400: #a78bfa;
+  --ws-violet-300: #c4b5fd;
+  --ws-hero-start: #5b21b6;
+  --ws-hero-end: #3b0764;
+  --ws-text: #ffffff;
+  --ws-text-muted: #a1a1b5;
+  --ws-button-bg: #ffffff;
+  --ws-cube-hi: rgb(255 255 255 / 0.35);
+  --ws-cube-lo: rgb(255 255 255 / 0.04);
+  --ws-glass-strong: rgb(255 255 255 / 0.12);
+  --ws-glass-edge: rgb(255 255 255 / 0.3);
+  --ws-glass-shadow: rgb(0 0 0 / 0.9);
 }
 
 @media (prefers-reduced-motion: reduce) {

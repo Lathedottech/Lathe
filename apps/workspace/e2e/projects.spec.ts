@@ -1,5 +1,4 @@
-﻿import { expect, test } from '@playwright/test';
-import { createProject, main, open, signInAs, submitSpec } from './helpers';
+import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Project workspace (P9-04): create a project, submit a specification, approve it,
@@ -8,7 +7,53 @@ import { createProject, main, open, signInAs, submitSpec } from './helpers';
  * an approver who decides, an owner who can do both, and a viewer (Ada in Globex).
  * The fixture proposes a fixed plan when a run starts, standing in for the planner agent.
  */
+const PASSWORD = process.env['LATHE_E2E_PASSWORD'] ?? '';
 const SEED_PROJECT = '0d000000-0000-4000-8000-000000000001';
+
+const main = (page: Page) => page.locator('#main');
+
+/** Waits for hydration, so a click is never a native form submit. */
+async function open(page: Page, url: string) {
+  await page.goto(url);
+  await page.waitForLoadState('networkidle');
+}
+
+async function signInAs(page: Page, email: string, org = 'Acme') {
+  await page.context().clearCookies();
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page).toHaveURL(/\/projects$/);
+  await page.waitForLoadState('networkidle');
+  await page.getByLabel('Organization').selectOption({ label: org });
+  await expect(page.getByTestId('active-role')).toBeVisible();
+}
+
+/** Creates a uniquely named project through the form and opens it. Returns its name. */
+async function createProject(page: Page): Promise<string> {
+  const stamp = `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  const name = `Knowledge base ${stamp}`;
+  await open(page, '/projects');
+  await page.getByLabel('Project name').fill(name);
+  await page.getByLabel('Slug').fill(`kb-${stamp}`);
+  await page.getByLabel('Target app').fill('support-desk');
+  await page.getByRole('button', { name: 'Create project' }).click();
+  await expect(main(page).getByRole('link', { name })).toBeVisible();
+  await main(page).getByRole('link', { name }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
+  await page.waitForLoadState('networkidle');
+  return name;
+}
+
+async function submitSpec(page: Page, title: string) {
+  await page.getByLabel('Title').fill(title);
+  await page
+    .getByLabel('Specification (Markdown)')
+    .fill(`# ${title}\n\nArticles are scoped to the org.`);
+  await page.getByRole('button', { name: 'Submit specification' }).click();
+  await expect(main(page).getByRole('link', { name: title })).toBeVisible();
+}
 
 test('specification to approved plan, then an edit asks for approval again', async ({ page }) => {
   // The operator creates the project and submits a specification. The role cannot decide it.

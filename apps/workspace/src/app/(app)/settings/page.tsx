@@ -40,11 +40,7 @@ async function Account() {
 export default function SettingsPage() {
   return (
     <SectionGuard href="/settings">
-      <PageHeader
-        title="Settings"
-        lede="Your account and organization memberships."
-        hint="Switch organization from the bottom of the sidebar."
-      />
+      <PageHeader title="Settings" lede="Your account and organization memberships." />
       <Account />
     </SectionGuard>
   );

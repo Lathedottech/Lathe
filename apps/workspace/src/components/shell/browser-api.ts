@@ -11,8 +11,6 @@ export type PostResult =
       readonly requestId?: string;
       /** The C4 error `code` when the Engine sent one, for example `stale_approval`. */
       readonly code?: string;
-      /** HTTP status; 0 when the request never reached a server. */
-      readonly status: number;
     };
 
 export async function postJson(path: string, body: unknown): Promise<PostResult> {
@@ -27,7 +25,7 @@ export async function postJson(path: string, body: unknown): Promise<PostResult>
       body: JSON.stringify(body),
     });
   } catch {
-    return { ok: false, message: 'The Factory Engine could not be reached.', status: 0 };
+    return { ok: false, message: 'The Factory Engine could not be reached.' };
   }
   if (res.ok) return { ok: true };
   let err: { message?: unknown; requestId?: unknown; code?: unknown } = {};
@@ -38,7 +36,6 @@ export async function postJson(path: string, body: unknown): Promise<PostResult>
   }
   return {
     ok: false,
-    status: res.status,
     message: typeof err.message === 'string' ? err.message : `Request failed (${res.status}).`,
     ...(typeof err.requestId === 'string' ? { requestId: err.requestId } : {}),
     ...(typeof err.code === 'string' ? { code: err.code } : {}),

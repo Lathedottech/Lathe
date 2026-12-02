@@ -6,7 +6,6 @@
   padding: var(--space-7) var(--space-5);
   border: var(--border-width) dashed var(--border-default);
   border-radius: var(--radius-lg);
-  background-image: var(--glass-bg, none);
   text-align: center;
 }
 

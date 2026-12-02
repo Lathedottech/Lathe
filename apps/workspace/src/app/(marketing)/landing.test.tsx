@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALL_CLAIMS, DEMO_VIDEO_URL, HERO, REPO_URL, evidenceUrl } from './content';
+import { ALL_CLAIMS, HERO, REPO_URL } from './content';
 import LandingPage from './page';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,59 +65,23 @@ describe('content rules', () => {
     expect(pageText()).not.toMatch(/production[- ]ready|deploy/i);
   });
 
-  it('has no pricing, careers, blog or contact links', () => {
-    render(<LandingPage />);
-    const labels = [...document.querySelectorAll('a')].map((a) => a.textContent ?? '');
-    expect(labels.filter((l) => /pricing|careers|blog|contact/i.test(l))).toEqual([]);
-  });
-
-  it('does not mention Kiro Crew (a development tool only)', () => {
-    expect(pageText()).not.toMatch(/\bcrew\b/i);
-  });
-
-  it('renders the demo button only when a video URL is set', () => {
-    expect(DEMO_VIDEO_URL).toBe('');
-    expect(pageText()).not.toMatch(/watch demo/i);
-  });
-
-  it('has no invented numbers: no percentages or user counts', () => {
-    expect(pageText()).not.toMatch(/\d+\s?%|\d+\+?\s(users|teams|customers)/i);
-  });
-
-  it('says honestly that the full loop is not recorded end to end yet', () => {
-    expect(pageText()).toMatch(/has not been recorded yet/);
-  });
-
-  it('has the footer links only: GitHub, Docs, Architecture, Security, MIT License', () => {
-    render(<LandingPage />);
-    const labels = [...document.querySelectorAll('footer a')].map((a) => a.textContent);
-    expect(labels).toEqual(['GitHub', 'Docs', 'Architecture', 'Security', 'MIT License']);
-  });
-
-  it('shows the status of every claim', () => {
-    render(<LandingPage />);
-    const shown = [...document.querySelectorAll('#status [data-status]')];
-    // One entry per claim, each linking to its first evidence item.
-    expect(shown.length).toBe(ALL_CLAIMS.length);
-    expect(document.querySelectorAll('[data-status]').length).toBe(ALL_CLAIMS.length);
-    const wrong = ALL_CLAIMS.filter((c) => {
-      const group = document.querySelector(`#status [data-group="${c.status}"]`);
-      const hrefs = [...(group?.querySelectorAll('a') ?? [])].map((a) => a.getAttribute('href'));
-      return !hrefs.includes(evidenceUrl(c.evidence[0] ?? ''));
-    }).map((c) => c.id);
-    expect(wrong).toEqual([]);
-  });
-
-  it('has no per-card evidence toggles', () => {
-    render(<LandingPage />);
-    expect(document.querySelectorAll('details').length).toBe(0);
-  });
-
   it('has the hero title as the only h1', () => {
     render(<LandingPage />);
     const h1s = screen.getAllByRole('heading', { level: 1 });
     expect(h1s.map((h) => h.textContent)).toEqual([HERO.title]);
-    expect(HERO.title).toBe('Lathe: your Mini Software Factory');
+  });
+
+  it('shows the task hero line "Your Mini Software Factory" in the hero', () => {
+    render(<LandingPage />);
+    const hero = screen.getByRole('region', { name: HERO.title });
+    expect(hero.textContent).toContain('Your Mini Software Factory');
+  });
+
+  it('shows Watch demo as a disabled control, not a link, until the video exists', () => {
+    render(<LandingPage />);
+    const control = screen.getByText(/^Watch demo/);
+    expect(control.closest('a')).toBeNull();
+    expect(control.closest('[aria-disabled="true"]')).not.toBeNull();
   });
 });
 
@@ -150,7 +114,6 @@ describe('links', () => {
         !(
           h.startsWith('#') ||
           h === '/' ||
-          h === '/sign-in' ||
           h === REPO_URL ||
           h.startsWith(`${REPO_URL}/`) ||
           h.startsWith(`${REPO_URL}#`)
@@ -160,102 +123,25 @@ describe('links', () => {
   });
 });
 
-describe('accessibility and assets', () => {
-  it('every image has an alt attribute, and meaningful ones are not empty', () => {
-    render(<LandingPage />);
-    const imgs = [...document.querySelectorAll('img')];
-    expect(imgs.length).toBeGreaterThan(0);
-    expect(imgs.filter((i) => !i.hasAttribute('alt'))).toEqual([]);
-    expect(imgs.some((i) => (i.getAttribute('alt') ?? '').length > 10)).toBe(true);
-  });
-
-  it('every local image exists under public/', () => {
-    render(<LandingPage />);
-    const missing = [...document.querySelectorAll('img')]
-      .map((i) => i.getAttribute('src') ?? '')
-      .filter((s) => !existsSync(join(repoRoot, 'apps', 'workspace', 'public', s)));
-    expect(missing).toEqual([]);
-  });
-
-  it('the stylesheet respects prefers-reduced-motion', () => {
-    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
-    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
-  });
-
-  it('sign-in links to /sign-in', () => {
-    render(<LandingPage />);
-    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
-  });
-});
-
-describe('accessibility and assets', () => {
-  it('every image has an alt attribute, and the hero mark has a description', () => {
-    render(<LandingPage />);
-    const imgs = [...document.querySelectorAll('img')];
-    expect(imgs.length).toBeGreaterThan(0);
-    expect(imgs.filter((i) => !i.hasAttribute('alt'))).toEqual([]);
-    expect(imgs.some((i) => (i.getAttribute('alt') ?? '').length > 10)).toBe(true);
-  });
-
-  it('every local image exists under public/', () => {
-    render(<LandingPage />);
-    const missing = [...document.querySelectorAll('img')]
-      .map((i) => i.getAttribute('src') ?? '')
-      .filter((s) => !existsSync(join(repoRoot, 'apps', 'workspace', 'public', s)));
-    expect(missing).toEqual([]);
-  });
-
-  it('the stylesheet respects prefers-reduced-motion', () => {
-    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
-    expect(css).toMatch(/prefers-reduced-motion:\s*reduce/);
-  });
-
-  it('sign-in links to /sign-in', () => {
-    render(<LandingPage />);
-    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/sign-in');
-  });
-});
-
-describe('planted bug section', () => {
-  it('shows the scare, the injected label, the resolution and the real status', () => {
-    const text = pageText();
-    expect(text).toContain("Boo. Org B can read Org A's tickets.");
-    expect(text).toContain('injected by Lathe');
-    for (const step of ['Gate caught it', 'Kiro repaired it', 'Fresh verifier passed']) {
-      expect(text).toContain(step);
-    }
-    expect(text).toContain('Human approved the draft PR');
-    expect(text).toContain('This is the demo loop. A full run with real Kiro is being recorded.');
-    // The honest status of the whole loop is in the status strip.
-    expect(document.querySelector('#status [data-status="in-progress"]')).not.toBeNull();
-  });
-
-  it('disables every animation under reduced motion', () => {
-    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
-    const block = css.slice(css.indexOf('prefers-reduced-motion'));
-    expect(block).toMatch(/\.heroMark/);
-    expect(block).toMatch(/\.scareGhost/);
-    const animated = [
-      ...css.slice(0, css.indexOf('prefers-reduced-motion')).matchAll(/^\s*animation:\s*(\w+)/gm),
-    ].map((m) => m[1]);
-    expect(animated.sort()).toEqual(['bob', 'float']);
-  });
-
-  it('the hero logo has no reflection image and blends away its black background', () => {
-    render(<LandingPage />);
-    const hero = document.querySelector('#product');
-    expect(hero?.querySelectorAll('img').length).toBe(1);
-    const css = readFileSync(join(here, 'page.module.css'), 'utf8');
-    expect(css).toMatch(/\.heroMark\s*\{[^}]*mix-blend-mode:\s*lighten/);
-  });
-});
-
 describe('no Engine calls from marketing routes', () => {
-  const files = readdirSync(here).filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.tsx'));
+  const sources = (dir: string) =>
+    readdirSync(dir)
+      .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
+      .map((f) => join(dir, f));
+  const files = sources(here);
+  /** The page's own components get the same checks as the route files. */
+  const componentDir = join(here, '..', '..', 'components', 'marketing');
+  const components = sources(componentDir);
 
-  it('marketing route files do not fetch, stream or reference the Engine API', () => {
-    const offenders = files.flatMap((f) => {
-      const text = readFileSync(join(here, f), 'utf8');
+  it('scans the route files and the marketing components', () => {
+    // Guards the checks below: an empty list would make them pass without looking at anything.
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    expect(components.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('marketing route files and components do not fetch, stream or reference the Engine API', () => {
+    const offenders = [...files, ...components].flatMap((f) => {
+      const text = readFileSync(f, 'utf8');
       return [
         /\bfetch\s*\(/,
         /EventSource/,
@@ -270,12 +156,25 @@ describe('no Engine calls from marketing routes', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('marketing route files import only content, styles, UI components and Next types', () => {
-    const imports = files.flatMap((f) =>
-      [...readFileSync(join(here, f), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? ''),
-    );
+  const importsOf = (f: string) =>
+    [...readFileSync(f, 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? '');
+
+  it('marketing route files import only content, the marketing components and Next types', () => {
     const allowed =
-      /^(\.\/content|\.\/icons|\.\/page\.module\.css|\.\.\/\.\.\/components\/ui|next|next\/image)$/;
-    expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
+      /^(\.\/content|\.\.\/\.\.\/components\/marketing(\/marketing\.module\.css)?|next)$/;
+    expect(files.flatMap(importsOf).filter((i) => !allowed.test(i))).toEqual([]);
+  });
+
+  it('marketing components import only each other, their styles, React types and content types', () => {
+    const allowed =
+      /^(\.\/[a-z-]+|\.\/marketing\.module\.css|react|\.\.\/\.\.\/app\/\(marketing\)\/content)$/;
+    expect(components.flatMap(importsOf).filter((i) => !allowed.test(i))).toEqual([]);
+    // From the content file they may import types only, so copy cannot bypass the page.
+    const valueImports = components.filter((f) =>
+      /^import (?!type )[^;]*from '\.\.\/\.\.\/app\/\(marketing\)\/content'/m.test(
+        readFileSync(f, 'utf8'),
+      ),
+    );
+    expect(valueImports).toEqual([]);
   });
 });

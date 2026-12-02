@@ -7,10 +7,7 @@ export const metadata: Metadata = { title: 'Factory Runs' };
 export default function RunsPage() {
   return (
     <SectionGuard href="/runs">
-      <PageHeader
-        title="Factory Runs"
-        hint="Open a project to start a run, then follow it live here."
-      />
+      <PageHeader title="Factory Runs" />
       <EmptyState
         title="Runs live in a project"
         description="Open a project to start a factory run and follow it live."

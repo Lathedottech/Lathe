@@ -5,7 +5,7 @@ import { SECTIONS, visibleSections } from './sections';
 describe('Workspace sections', () => {
   it('lists the eight P9-02 sections in order', () => {
     expect(SECTIONS.map((s) => s.label)).toEqual([
-      'Workspace',
+      'Overview',
       'Projects',
       'Specifications',
       'Factory Runs',

@@ -47,19 +47,12 @@ export interface StatProps {
   /** A real number from the Engine. `null` means not loaded: shows an em dash, never 0. */
   readonly value: number | null;
   readonly detail?: string;
-  /** Decorative icon, shown top-right. */
-  readonly icon?: ReactNode;
 }
 
 /** One dashboard number (P9-03). */
-export function Stat({ label, value, detail, icon }: StatProps) {
+export function Stat({ label, value, detail }: StatProps) {
   return (
     <div className={styles.stat}>
-      {icon && (
-        <span className={styles.statIcon} aria-hidden="true">
-          {icon}
-        </span>
-      )}
       <span className={styles.statLabel}>{label}</span>
       <span className={styles.statValue}>{value === null ? '—' : value}</span>
       {detail && <span className={styles.statDetail}>{detail}</span>}

@@ -63,7 +63,6 @@ export default function ProjectsPage() {
       <PageHeader
         title="Projects"
         lede="Apps that Lathe builds and verifies in this organization."
-        hint="Open a project to submit a specification and start a run."
       />
       <ProjectList />
       <CreateProject />

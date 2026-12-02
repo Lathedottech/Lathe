@@ -1,98 +1,117 @@
-import type { ReactNode } from 'react';
+/**
+ * Outline icons for the Workspace shell and dashboard, drawn inline (Lucide-style paths, ISC License).
+ * Stroke uses `currentColor`, so the surrounding text or tile sets the color.
+ */
+export type WsIconName =
+  | 'layout'
+  | 'layers'
+  | 'folder'
+  | 'box'
+  | 'bot'
+  | 'shield-check'
+  | 'plug'
+  | 'headset'
+  | 'users'
+  | 'code'
+  | 'package'
+  | 'ghost'
+  | 'search'
+  | 'bell'
+  | 'chevron-down'
+  | 'plus'
+  | 'more'
+  | 'x'
+  | 'arrow-right'
+  | 'trending-up'
+  | 'trending-down'
+  | 'check'
+  | 'menu'
+  | 'play'
+  | 'file-text'
+  | 'settings';
 
-/** Line icons (24 px grid, 1.6 stroke). Decorative: the label next to each one names it. */
-function Icon({ children }: { readonly children: ReactNode }) {
+const PATHS: Readonly<Record<WsIconName, readonly string[]>> = {
+  layout: ['M3 3h7v9H3z', 'M14 3h7v5h-7z', 'M14 12h7v9h-7z', 'M3 16h7v5H3z'],
+  layers: ['M12 2l9 5-9 5-9-5z', 'M3 12l9 5 9-5', 'M3 17l9 5 9-5'],
+  folder: ['M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z'],
+  box: ['M21 8l-9-5-9 5 9 5z', 'M3 8v8l9 5 9-5V8', 'M12 13v8'],
+  bot: [
+    'M12 4v4',
+    'M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z',
+    'M9 14h.01',
+    'M15 14h.01',
+  ],
+  'shield-check': ['M12 3l7 3v6c0 4.5-3 7.8-7 9-4-1.2-7-4.5-7-9V6z', 'M9 12l2 2 4-4'],
+  plug: ['M9 2v6', 'M15 2v6', 'M6 8h12v4a6 6 0 0 1-12 0z', 'M12 18v4'],
+  headset: ['M3 14v-2a9 9 0 0 1 18 0v2', 'M21 14v3a2 2 0 0 1-2 2h-2', 'M3 14v3a2 2 0 0 0 2 2h2'],
+  users: [
+    'M9 4.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
+    'M2.5 20a6.5 6.5 0 0 1 13 0',
+    'M16 4.6a3.5 3.5 0 0 1 0 6.8',
+    'M18 14.2a6.5 6.5 0 0 1 3.5 5.8',
+  ],
+  code: ['M16 18l6-6-6-6', 'M8 6l-6 6 6 6'],
+  package: ['M21 8l-9-5-9 5v8l9 5 9-5z', 'M3 8l9 5 9-5', 'M12 13v8', 'M7.5 5.5l9 5'],
+  ghost: [
+    'M5 21V10a7 7 0 0 1 14 0v11l-2.3-1.8-2.4 1.8-2.3-1.8-2.3 1.8-2.4-1.8z',
+    'M9.5 10h.01',
+    'M14.5 10h.01',
+  ],
+  search: ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M21 21l-4.3-4.3'],
+  bell: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.9 1.9 0 0 0 3.4 0'],
+  'chevron-down': ['M6 9l6 6 6-6'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  more: ['M12 5h.01', 'M12 12h.01', 'M12 19h.01'],
+  x: ['M18 6L6 18', 'M6 6l12 12'],
+  'arrow-right': ['M5 12h14', 'M13 6l6 6-6 6'],
+  'trending-up': ['M3 17l6-6 4 4 8-8', 'M14 7h7v7'],
+  'trending-down': ['M3 7l6 6 4-4 8 8', 'M14 17h7v-7'],
+  check: ['M5 12.5l4.5 4.5L19 7'],
+  menu: ['M4 7h16', 'M4 12h16', 'M4 17h16'],
+  play: ['M7 4l13 8-13 8z'],
+  'file-text': [
+    'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z',
+    'M14 3v5h5',
+    'M9 13h6',
+    'M9 17h6',
+  ],
+  settings: [
+    'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z',
+    'M12 2v3',
+    'M12 19v3',
+    'M4.9 4.9l2.1 2.1',
+    'M17 17l2.1 2.1',
+    'M2 12h3',
+    'M19 12h3',
+    'M4.9 19.1L7 17',
+    'M17 7l2.1-2.1',
+  ],
+};
+
+export interface WsIconProps {
+  readonly name: WsIconName;
+  readonly size?: number;
+  readonly className?: string | undefined;
+}
+
+export function WsIcon({ name, size = 20, className }: WsIconProps) {
   return (
     <svg
-      width="18"
-      height="18"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.6"
+      strokeWidth={1.7}
       strokeLinecap="round"
       strokeLinejoin="round"
+      className={className}
       aria-hidden="true"
       focusable="false"
     >
-      {children}
+      {PATHS[name].map((d) => (
+        <path key={d} d={d} />
+      ))}
     </svg>
-  );
-}
-
-const PATHS: Readonly<Record<string, ReactNode>> = {
-  '/overview': <path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5H9v5H5a1 1 0 0 1-1-1z" />,
-  '/projects': (
-    <path d="M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9.5V17A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17z" />
-  ),
-  '/specifications': (
-    <>
-      <path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z" />
-      <path d="M14 3.5V8h4M9.5 12.5h5M9.5 16h5" />
-    </>
-  ),
-  '/runs': (
-    <>
-      <path d="M20 12a8 8 0 1 1-2.5-5.8" />
-      <path d="M20 4v4h-4M10.5 9.5v5l4-2.5z" />
-    </>
-  ),
-  '/agents': (
-    <>
-      <circle cx="9" cy="9" r="3" />
-      <path d="M3.5 19a5.5 5.5 0 0 1 11 0M16 6.5a3 3 0 0 1 0 5.5M17.5 14.5a5.5 5.5 0 0 1 3 4.5" />
-    </>
-  ),
-  '/verification': (
-    <>
-      <path d="M12 3.5 5 6v5.5c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6z" />
-      <path d="m9 12 2.2 2.2L15.5 10" />
-    </>
-  ),
-  '/deliveries': (
-    <>
-      <path d="M12 3.5 4 7.5v9l8 4 8-4v-9z" />
-      <path d="m4 7.5 8 4 8-4M12 11.5v9" />
-    </>
-  ),
-  '/settings': (
-    <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M12 3.5v2.2M12 18.3v2.2M20.5 12h-2.2M5.7 12H3.5M18 6l-1.6 1.6M7.6 16.4 6 18M18 18l-1.6-1.6M7.6 7.6 6 6" />
-    </>
-  ),
-};
-
-/** The icon of a Workspace section, by its `href`. */
-export function SectionIcon({ href }: { readonly href: string }) {
-  const paths = PATHS[href];
-  return paths === undefined ? null : <Icon>{paths}</Icon>;
-}
-
-/** Small "opens elsewhere" arrow for external links. */
-export function ExternalIcon() {
-  return (
-    <Icon>
-      <path d="M14 4.5h5.5V10M19.5 4.5 11 13M18 14v4.5a1 1 0 0 1-1 1H5.5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1H10" />
-    </Icon>
-  );
-}
-
-/** Support Desk: a headset. */
-export function SupportDeskIcon() {
-  return (
-    <Icon>
-      <path d="M4.5 13v-1.5a7.5 7.5 0 0 1 15 0V13M4.5 13h2.5v4.5H5.5a1 1 0 0 1-1-1zM19.5 13H17v4.5h1.5a1 1 0 0 0 1-1zM17 18.5c0 1-1.5 1.5-4 1.5" />
-    </Icon>
-  );
-}
-
-/** Team Operations: people. */
-export function TeamOperationsIcon() {
-  return (
-    <Icon>
-      <circle cx="12" cy="8.5" r="3" />
-      <path d="M5.5 19.5a6.5 6.5 0 0 1 13 0M4 11.5a2.2 2.2 0 1 1 2-3M20 11.5a2.2 2.2 0 1 0-2-3" />
-    </Icon>
   );
 }

@@ -3,69 +3,33 @@
   place-items: center;
   min-height: 100vh;
   padding: var(--space-5);
-  background-image: var(--signin-glow), var(--page-glow);
 }
-.column {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  width: 100%;
-  max-width: 26.25rem;
-}
+
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-5);
-  width: 100%;
-  padding: 2.5rem;
-  border: var(--border-width) solid var(--card-border);
-  border-radius: 1.25rem;
-  background: var(--card-fill);
-  box-shadow: var(--glass-shadow);
-  backdrop-filter: blur(16px);
+  gap: var(--space-4);
+  width: min(100%, 24rem);
+  padding: var(--space-6);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-raised);
 }
-.brand {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-2);
-  text-align: center;
+
+.lede {
+  margin: 0;
+  color: var(--text-secondary);
 }
-.brand h1 {
-  margin-top: var(--space-2);
-  font-size: var(--font-size-xl);
-}
-.tagline {
-  color: var(--text-muted);
-  font-size: var(--font-size-sm);
-}
+
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
-.form input {
-  min-height: 3rem;
-  font-size: var(--font-size-md);
-}
-.form .submit {
-  width: 100%;
-  min-height: 3rem;
-  font-size: var(--font-size-md);
-}
+
 .error {
   margin: 0;
-  padding: var(--space-3);
-  border: var(--border-width) solid var(--status-danger-text);
-  border-radius: var(--radius-md);
   color: var(--status-danger-text);
-  font-size: var(--font-size-sm);
-}
-.hint {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--text-muted);
   font-size: var(--font-size-sm);
 }

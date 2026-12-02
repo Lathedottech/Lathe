@@ -1,10 +1,4 @@
-export {
-  Button,
-  ButtonLink,
-  type ButtonLinkProps,
-  type ButtonProps,
-  type ButtonVariant,
-} from './button';
+export { Button, type ButtonProps, type ButtonVariant } from './button';
 export { CodeBlock, DiffBlock, type CodeBlockProps, type DiffBlockProps } from './code-block';
 export {
   Checkbox,
