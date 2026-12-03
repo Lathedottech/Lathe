@@ -112,6 +112,9 @@ export function buildPlannerPrompt(spec: SpecDocument, feedback?: string): strin
     'OUTPUT RULES: reply with exactly one JSON object and nothing else, shaped as',
     '{"tasks":[{"key":"T1","title":"...","paths":["..."],"acceptanceChecks":["..."],"dependsOn":[]}]}',
     'Every path must be inside one of the spec targetPaths. Dependencies must name other task keys and must not form a cycle.',
+    // Later tasks may edit files earlier tasks created (for example index.ts), so paths are folders.
+    'Use folders as task paths, normally the spec targetPaths themselves, never single files: later tasks edit files that earlier tasks created.',
+    'Keep every title under 150 characters.',
     ...(feedback === undefined
       ? []
       : [
