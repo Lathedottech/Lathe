@@ -1,6 +1,6 @@
 /*
  * Lathe design tokens (task P9-00). The only file in apps/workspace where a raw
- * color value may appear: every other style uses var(--…). Enforced by
+ * color value may appear: every other style uses var(--â€¦). Enforced by
  * src/styles/no-raw-colors.test.ts. Text and UI pairs are contrast-checked in
  * src/styles/contrast.test.ts (WCAG AA).
  *
@@ -154,6 +154,43 @@
   --ws-glass-strong: rgb(255 255 255 / 0.12);
   --ws-glass-edge: rgb(255 255 255 / 0.3);
   --ws-glass-shadow: rgb(0 0 0 / 0.9);
+
+  /*
+   * Marketing page only (task P9-01): a darker, glossier variant of the same identity.
+   * Text pairs are contrast-checked in contrast.ts like the Workspace tokens.
+   */
+  --mk-page: #07050d;
+  --mk-text: #ffffff;
+  --mk-text-muted: #a1a1b5;
+  --mk-violet-500: #8b5cf6;
+  --mk-violet-400: #a78bfa;
+  --mk-violet-300: #c4b5fd;
+  --mk-button-bg: #ffffff;
+  --mk-button-text: #07050d;
+  --mk-glass: rgb(255 255 255 / 0.05);
+  --mk-glass-hover: rgb(255 255 255 / 0.07);
+  --mk-glass-border: rgb(255 255 255 / 0.1);
+  --mk-glass-highlight: rgb(255 255 255 / 0.08);
+  --mk-border-violet: rgb(139 92 246 / 0.55);
+  --mk-frame-border: rgb(139 92 246 / 0.22);
+  --mk-pill: rgb(139 92 246 / 0.14);
+  --mk-divider: rgb(255 255 255 / 0.1);
+  --mk-silver: #c0c4cf;
+  --mk-silver-bright: #e5e7eb;
+  --mk-silver-edge: rgb(229 231 235 / 0.24);
+  --mk-silver-line: rgb(229 231 235 / 0.14);
+  --mk-black-glass: rgb(7 5 13 / 0.62);
+  --mk-black-glass-sheen:
+    linear-gradient(160deg, rgb(255 255 255 / 0.1), transparent 55%), var(--mk-black-glass);
+  --mk-black-glass-sheen-hover:
+    linear-gradient(160deg, rgb(255 255 255 / 0.14), transparent 55%), var(--mk-black-glass);
+  --mk-steps-shadow: inset 0 1px 0 rgb(255 255 255 / 0.12), 0 24px 48px -28px rgb(0 0 0 / 0.9);
+  --mk-glow-strong: rgb(124 58 237 / 0.45);
+  --mk-glow-soft: rgb(91 33 182 / 0.28);
+  --mk-glow-faint: rgb(76 29 149 / 0.18);
+  --mk-streak: rgb(167 139 250 / 0.55);
+  --mk-shadow-card: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 20px 40px -24px rgb(0 0 0 / 0.8);
+  --mk-shadow-hover: 0 1px 0 rgb(255 255 255 / 0.08) inset, 0 24px 48px -20px rgb(91 33 182 / 0.45);
 }
 
 @media (prefers-reduced-motion: reduce) {

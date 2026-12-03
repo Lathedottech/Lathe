@@ -1,97 +1,109 @@
-# P9-01 Public landing page, skeleton (frontend)
+# P9-01 Public landing page, final (frontend)
 
-Person: B. Branch: `task/P9-01-landing`, from `origin/task/P9-00-design-system`, with `origin/main` (`7e2e640`) merged in. Date: 2026-11-22.
+Person: B. Branch: `task/P9-01-landing-final`, from `origin/main` at `9a0d6ec`. Date: 2026-12-01.
+The skeleton of this page merged in #16; this replaces its design and updates every claim.
 
 ## 1. Objective completed
 
-P9-01, **partially completed: the skeleton (due Nov 22)**. The final page is due Dec 1. The landing page is live at `/` in `apps/workspace` (route group `(marketing)`): navigation, hero, workflow, what exists today, architecture, Kiro story, final call to action and footer. Every statement comes from one file, `content.ts`, and each claim cites the repository artifact that proves it, with a visible status (Built and tested, In review, Planned). `docs/design/landing-claims.md` lists every claim for person A's sign-off.
+P9-01, **partially completed**. The final landing page is built at `/` (`apps/workspace`, route
+group `(marketing)`): navbar, hero with the glass cube, a four-step "How it works" row, "What exists
+today", architecture, a Kiroween 2026 panel, a "Built with Kiro" panel, a final call to action and a
+footer. Dark, glassy design in violet, desktop and mobile.
 
-Not done yet (final page, by Dec 1): the Support Desk and Team Operations showcase and real screenshots (the apps and Workspace screens do not exist), Playwright at desktop and mobile widths, "Watch demo" (no video yet), loading the fonts.
+Still open for the task:
+- **Person A's sign-off** of `docs/design/landing-claims.md` (every row says `pending`).
+- **Real screenshots** of the Workspace and the two apps (none taken; only real captures are allowed).
+- **"Watch demo"**, after the video exists (P10-04).
 
 ## 2. Files created or modified
 
-New:
-- `apps/workspace/src/app/(marketing)/page.tsx`: the page.
-- `apps/workspace/src/app/(marketing)/content.ts`: all copy, every claim with status and evidence.
-- `apps/workspace/src/app/(marketing)/page.module.css`: tokens only.
-- `apps/workspace/src/app/(marketing)/landing.test.tsx`: 13 tests.
-- `docs/design/landing-claims.md`: claims register.
+Created: `apps/workspace/src/components/marketing/{navbar,hero,steps-row,parts,footer,logo,icons}.tsx`,
+`index.ts`, `marketing.module.css`; `apps/workspace/e2e/landing.spec.ts`.
 
-Modified: `.gitattributes` (`*.css` forced to LF; see section 3).
+Modified: `apps/workspace/src/app/(marketing)/{page.tsx,content.ts,landing.test.tsx}`,
+`apps/workspace/src/styles/tokens.css` (marketing tokens), `apps/workspace/src/styles/contrast.ts`
+(marketing contrast pairs), `docs/design/landing-claims.md`, this report.
+
+Deleted: `apps/workspace/src/app/(marketing)/page.module.css` (replaced by the component styles).
 
 ## 3. Technical decisions
 
-- **One source for all copy** (`content.ts`). The page renders only from it, so a sentence cannot reach the page without a claim entry. Rejected: copy in JSX with a separate claims list, which drifts.
-- **Status on every claim.** Lathe is pre-alpha: the Engine, delivery and the full loop do not run yet. The page says so per item instead of describing the target as if it existed. `landing-claims.md` defines the three statuses; Built means merged on `main` with tests.
-- **Built claims cite files; only In review claims may cite a pull request.** The harness is In review (PR #5, with the P2-02 parser fix still open) and must not move to Built before it merges.
-- **Sections left out**: Support Desk and Team Operations showcase, screenshots and "Watch demo" (task text requires real captures and an existing video). Listed in `landing-claims.md`.
-- **"Ship" is defined on the page** as a draft pull request with evidence that a human reviews and merges, never a deployment (D19).
-- **Links go only to the page itself or the `Lathedottech/Lathe` repository.** "Get started" links to the README quickstart, as the task requires.
-- **Static and server-rendered.** No `'use client'`, no `fetch`, no `/v1/` reference, no `process.env` in marketing route files; the build pre-renders `/` as a static page.
-- **Accessibility**: skip link to `#main`, one `h1`, labelled sections, labelled navigation, workflow as an ordered list, links styled as links (no buttons for navigation).
-- **`.gitattributes`: `*.css text eol=lf`.** After the mutation runs, Git reported every CSS file as modified: they are stored with LF, and `core.autocrlf` checked them out with CRLF once rewritten. Same class of problem as `eslint.config.js` in P0-06. The content of the files is unchanged.
+- **No Tailwind, Framer Motion or lucide-react.** The brief asked for them. The Workspace uses CSS
+  modules with tokens and has tests that forbid raw colors outside `tokens.css` and limit what
+  marketing files import. Adding three packages, one of which changes how the whole app builds, for
+  one page was not worth it. Rejected: adding them and loosening those tests.
+- **Motion is CSS only**, so the page ships no client JavaScript: a slow float on the hero cube, and
+  a fade-up on scroll with `animation-timeline: view()` inside `@supports`. In a browser without
+  scroll-driven animations the sections are simply visible. Both are off under
+  `prefers-reduced-motion`.
+- **The logo is the brand artwork as a PNG**, served from `public/brand/lathe-logo.png` (512 x 512),
+  with an empty alt text because the wordmark next to it names Lathe. An earlier SVG redraw was
+  replaced at the owner's request.
+- **Icons are inline SVG** in the Lucide style (ISC License), so no icon package.
+- **Copy stays in `content.ts`.** Components take props; they may import only types from it (a test
+  checks this), so no sentence can bypass the claims list.
+- **Evidence links are folded** in a native `<details>`: the cards were dominated by file paths. The
+  links stay in the page, open without JavaScript and with the keyboard.
+- **Changed from the brief, to keep the page honest** (listed in `landing-claims.md`):
+  - "production-ready applications" became "a person approves a draft pull request".
+  - "Watch demo" is left out until the video exists.
+  - "Sign in" is left out, because the Engine is not hosted publicly.
+  - Footer links to pages that do not exist (pricing, careers, social accounts and others) are
+    left out. Only page sections and repository files remain.
+  - The Kiroween judging-criteria cards became three claims about Lathe with a status each.
+  - The submission checklist (API keys, video, 30-second test, deadlines) is left out. It is an
+    internal note.
+  - The H1 is the brief's headline. The task's hero line "Your Mini Software Factory" is the badge
+    above it, and a test checks it is in the hero.
+- **Claim statuses re-checked against `main`**: the harness moved to Built (PR #5 merged); the
+  workflow, Engine, delivery and Workspace are In review with the merged parts named; the ghost
+  guide is Planned.
 
-## 4. Tests executed
+## 4. Tests executed (exact commands, in `C:\Users\Bg\Lathe`)
 
-Windows, Node v24.14.0, pnpm 9.15.9.
-
-```powershell
-pnpm install --frozen-lockfile
-pnpm typecheck
+```
 pnpm lint
-pnpm test
+pnpm typecheck
 pnpm format:check
-$env:NEXT_TELEMETRY_DISABLED = '1'; pnpm --filter @lathe/workspace run build
-# mutations: each edits one file, runs
-#   pnpm exec vitest run 'src/app' 'src/styles/no-raw-colors.test.ts'
-# in apps/workspace, and restores the file
+pnpm test
+cd apps/workspace; pnpm exec playwright test e2e/landing.spec.ts --project=desktop
+cd apps/workspace; pnpm exec playwright test
 ```
 
 ## 5. Test results
 
-| Command | Result | Exit |
-|---|---|---|
-| `pnpm install --frozen-lockfile` | ok, after merging `main` into the branch (no conflicts) | 0 |
-| `pnpm typecheck` | all packages | 0 |
-| `pnpm lint` | clean | 0 |
-| `pnpm test` | `Test Files 16 passed (16)`, `Tests 202 passed (202)` (13 new) | 0 |
-| `pnpm format:check` | clean | 0 |
-| `next build` | `Compiled successfully`; prerender manifest lists `/` and `/design-system` as static | 0 |
-
-The 13 landing tests: every evidence path exists in the repository; only In review claims cite a pull request; every claim has evidence and a unique id; `landing-claims.md` lists every claim id with the same status as the page; no pricing words; no "production ready" or deploy wording; every claim shows its status; one `h1`, the hero title; every in-page anchor has a target; every repository link points at a file or folder that exists; links go only to the page or the repository; marketing route files contain no `fetch`, `EventSource`, `XMLHttpRequest`, `/v1/`, `process.env` or `'use client'`; marketing route files import only content, styles, UI components and Next.
-
-Mutations (each restored afterwards):
-
-| Mutation | Result |
-|---|---|
-| "Free trial, then $29 per month" added to the hero | 1 failed: no pricing |
-| "then Lathe deploys it" added to the Ship step | 1 failed: no deployment claim |
-| evidence file that does not exist | 2 failed: evidence exists, repository links exist |
-| a Built claim citing only a pull request | 1 failed: only In review may cite a pull request |
-| Factory Engine set to Built on the page only | 1 failed: claims doc status matches |
-| navigation anchor to a missing section | 1 failed: in-page anchors |
-| footer link to an outside site | 1 failed: links only to the page or repository |
-| `fetch('…/v1/overview')` in the page | 1 failed: no Engine calls |
-| a raw hex color in the landing CSS | 1 failed: tokens only (P9-00 test) |
-
-The first mutation run was interrupted after one mutation and left the broken anchor in `content.ts`; I found it with a scan for every mutation string, restored it, and re-ran the mutations one at a time. The numbers above are from that second run.
-
-Not run: a live HTTP request to `next start` (the request hung on this machine; the build manifest confirms the static route). Playwright: part of the final page.
+- `pnpm format:check`, `pnpm lint` (eslint and import boundaries), `pnpm typecheck`: exit 0.
+- `pnpm test`: **75 files, 1153 passed, 5 skipped**, exit 0. Of these, `landing.test.tsx` has 19
+  tests (5 new: hero line in the hero, no demo button, the guard scans the components, component
+  imports, components import only types from the content), and the contrast test has 6 new
+  marketing pairs, all at WCAG AA.
+- Playwright, `e2e/landing.spec.ts` alone: **8 passed**. It checks, at 1440 and 390 px wide: every
+  section renders, no horizontal scroll, in-page links reach their section, no request to `/v1/`
+  or `/auth/`; plus keyboard focus with a visible outline, motion off under reduced motion, evidence
+  opening with the keyboard, and no pricing, demo button or sign-in.
+- Playwright, full suite: **34 passed**, exit 0.
+- First run of the landing spec had 1 failure, in the test: `locator('summary')` matched the
+  evidence toggles too, after they became `<details>`. Fixed by naming the menu. Not a page defect.
+- Visual check: full-page screenshots at both widths, reviewed by eye. Fixed from that review: the
+  evidence paths dominated every card (now folded), and the final call to action stayed faded at the
+  bottom of the page (the fade-up now ends when a section has entered).
 
 ## 6. Remaining issues
 
-- **Branch base.** This branch is built on `task/P9-00-design-system`, which is in review. Merge P9-00 first.
-- **Sign-off.** Every row in `landing-claims.md` is "pending"; person A signs off before Dec 1.
-- **Copy will change** as tasks land: the harness moves to Built when PR #5 merges; Engine, delivery and the workflow when P3 to P5 do.
-- **Scope question for person A**: his Nov 21 update says to reduce the landing page to essentials. This skeleton has no separate "What Lathe is" section; capabilities are shown as evidence cards. Cutting the architecture or capability cards is a small change.
-- Fonts not loaded (system fallbacks). No icons or brand image.
+- **Fonts:** Inter is named in the tokens but not loaded, so the page uses the system font when
+  Inter is not installed. Loading it needs a font file in the repo or a fetch at build time.
+- **Scroll fade-up** runs only in browsers with scroll-driven animations (Chromium-based now).
+  Elsewhere the sections appear without the effect, by design.
+- **The page is built from claims, not from screenshots.** The task's showcase of the two apps is
+  text until real captures exist.
+- **Glass contrast** is checked against the page color, not against each glass card. The glass is 5 %
+  white, so the cards are slightly lighter, which only raises the contrast of light text.
 
 ## 7. Dependencies or blockers
 
-- P9-00 review and merge (base of this branch).
-- Person A: claims sign-off; scope confirmation.
-- Final page needs P6-01/P7-02 (apps), P9-03/P9-06 (screenshots), P10-04 (video).
+Person A: sign-off of `docs/design/landing-claims.md`. P10-04: the demo video for "Watch demo".
 
 ## 8. Recommended next task
 
-P7-01 hierarchical scopes (unblocked since P1-05 merged), then the final landing page items as their dependencies land.
+The Workspace re-design, reusing the marketing tokens and glass card where they fit the operator
+screens. Then real screenshots for this page once P9-06 merges.

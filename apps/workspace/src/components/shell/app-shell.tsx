@@ -39,7 +39,10 @@ export function AppShell({ me, projects, children }: AppShellProps) {
     <>
       <a className={styles.brand} href="/overview">
         <img src="/brand/lathe-logo.png" width={40} height={40} alt="" />
-        <span className={styles.wordmark}>Lathe</span>
+        <span className={styles.brandText}>
+          <span className={styles.wordmark}>Lathe</span>
+          <span className={styles.brandSub}>Mini Software Factory</span>
+        </span>
       </a>
       <ShellNav sections={sections} />
       <div className={styles.orgCard}>

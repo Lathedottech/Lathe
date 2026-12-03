@@ -39,10 +39,22 @@ export function HeroBanner({ canCreate }: { readonly canCreate: boolean }) {
     <section className={styles.hero} aria-labelledby="hero-title">
       <div className={styles.logos} aria-hidden="true">
         <span className={styles.cube}>
-          <img src="/brand/lathe-logo.png" width={72} height={72} alt="" className={styles.cubeLogo} />
+          <img
+            src="/brand/lathe-logo.png"
+            width={72}
+            height={72}
+            alt=""
+            className={styles.cubeLogo}
+          />
         </span>
         <span className={styles.cube}>
-          <img src="/brand/kiro-logo.svg" width={48} height={48} alt="" className={styles.cubeKiro} />
+          <img
+            src="/brand/kiro-logo.svg"
+            width={48}
+            height={48}
+            alt=""
+            className={styles.cubeKiro}
+          />
         </span>
       </div>
       <div className={styles.heroText}>
