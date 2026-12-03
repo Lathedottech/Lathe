@@ -110,6 +110,32 @@ describe('applyFault', () => {
     const r = applyFault({ ...demoRun, repairAttempts: 1 }, AGENT);
     expect(r).toEqual({ applied: false, patch: AGENT });
   });
+  it('falls back to a single-line where filter and keeps the line count', () => {
+    const diff = [
+      'diff --git a/apps/support-desk/src/kb/actions.ts b/apps/support-desk/src/kb/actions.ts',
+      'new file mode 100644',
+      '--- /dev/null',
+      '+++ b/apps/support-desk/src/kb/actions.ts',
+      '@@ -0,0 +1,2 @@',
+      '+const rows = await ctx.tx.select().from(articles).where(eq(articles.orgId, ctx.orgId));',
+      '+export { rows };',
+      '',
+    ].join('\n');
+    const patch: Patch = {
+      baseCommit: 'a'.repeat(40),
+      diff,
+      files: ['apps/support-desk/src/kb/actions.ts'],
+      sha256: sha256Hex(diff),
+    };
+    const r = applyFault(
+      { demo: true, faultInjection: 'drop-tenant-filter', repairAttempts: 0 },
+      patch,
+    );
+    expect(r.applied).toBe(true);
+    expect(r.patch.diff).toContain('.where(undefined)');
+    expect(r.patch.diff).not.toContain('eq(articles.orgId');
+    expect(r.patch.diff.split('\n').length).toBe(diff.split('\n').length);
+  });
   it('a patch with no removable filter is an error, not a silent skip', () => {
     expect(() => applyFault(demoRun, PLAIN)).toThrow(
       expect.objectContaining({ code: 'fault_not_applicable' }) as Error,

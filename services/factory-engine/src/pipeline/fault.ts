@@ -119,10 +119,40 @@ function locate(lines: readonly string[]): Located | null {
   return null;
 }
 
+/** `.where(eq(<table>.orgId, <org value>))` on one added line: the whole filter of a query. */
+const INLINE_WHERE =
+  /\.where\(\s*(eq\(\s*[A-Za-z_$][\w$]*\.orgId\s*,\s*[A-Za-z_$][\w$.]*\s*\))\s*\)/;
+
+/**
+ * Fallback when no standalone filter line exists: on the first added KB line whose query is
+ * filtered only by the org, the filter becomes `undefined` (Drizzle then applies no filter).
+ * The line count does not change, so every hunk header stays valid.
+ */
+function dropInlineFilter(
+  lines: readonly string[],
+): { diff: string; file: string; removed: string } | null {
+  let file = '';
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    const f = FILE_HEADER.exec(line);
+    if (f) {
+      file = f[1] ?? '';
+      continue;
+    }
+    if (!line.startsWith('+') || line.startsWith('+++') || !KB_PATH.test(file)) continue;
+    const m = INLINE_WHERE.exec(line);
+    if (!m) continue;
+    const out = lines.slice();
+    out[i] = line.replace(INLINE_WHERE, '.where(undefined)');
+    return { diff: out.join('\n'), file, removed: m[1] ?? '' };
+  }
+  return null;
+}
+
 function dropTenantFilter(patch: Patch): { diff: string; file: string; removed: string } | null {
   const lines = patch.diff.split('\n');
   const at = locate(lines);
-  if (at === null) return null;
+  if (at === null) return dropInlineFilter(lines);
   const removed = (lines[at.lineIndex] ?? '').slice(1).trim();
   const out = lines.slice();
   out.splice(at.lineIndex, 1);

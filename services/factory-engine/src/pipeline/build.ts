@@ -148,6 +148,8 @@ export function buildBuilderPrompt(spec: SpecDocument, task: PlanDraft['tasks'][
     {
       task: { key: task.key, title: task.title, paths: task.paths },
       acceptanceChecks: checks.map((c) => ({ id: c.id, text: c.text })),
+      // Context for the whole module (for example the required exports), not only this task.
+      specRequirements: spec.requirements.map((r) => ({ id: r.id, text: r.text })),
       targetPaths: spec.targetPaths,
     },
     null,
