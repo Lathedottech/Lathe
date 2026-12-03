@@ -108,6 +108,77 @@ export const WORKFLOW = {
   ],
 } as const;
 
+/**
+ * Two different apps built on the same skeleton (Skeleton Crew). Neither app copies
+ * foundation code: both import the public index of packages/application-foundation.
+ */
+export const SOLUTIONS = {
+  title: 'Solutions',
+  subtitle: 'Two apps, one skeleton. Each app adds only its domain.',
+  apps: [
+    {
+      id: 'app-support-desk',
+      title: 'Support Desk',
+      text: 'Tickets with priorities and SLA due times.',
+      status: 'built',
+      icon: 'briefcase',
+      evidence: [
+        'apps/support-desk/src/server/app.integration.test.ts',
+        'apps/support-desk/src/sla/sla.test.ts',
+        'apps/support-desk/src/tenant-contract.ts',
+      ],
+    },
+    {
+      id: 'app-team-operations',
+      title: 'Team Operations',
+      text: 'Teams and the work they track.',
+      status: 'built',
+      icon: 'users',
+      evidence: [
+        'apps/team-operations/src/server/app.integration.test.ts',
+        'apps/team-operations/src/tenant-contract.ts',
+      ],
+    },
+  ] satisfies readonly Claim[],
+  foundation: {
+    id: 'platform-foundation',
+    status: 'built' as ClaimStatus,
+    title: 'Shared foundation',
+    evidence: [
+      'packages/application-foundation/migrations/0002_tenancy_rls.sql',
+      'packages/application-foundation/src/tenancy/tenancy.integration.test.ts',
+      'packages/application-foundation/src/authz/authz.integration.test.ts',
+      'packages/application-foundation/src/audit/audit.ts',
+    ],
+    chips: [
+      {
+        label: 'Sign-in',
+        detail: 'sessions and accounts',
+        path: 'packages/application-foundation/src/auth',
+      },
+      {
+        label: 'Organizations',
+        detail: 'members of each org',
+        path: 'packages/application-foundation/src/orgs',
+      },
+      {
+        label: 'Roles and permissions',
+        detail: 'deny by default',
+        path: 'packages/application-foundation/src/authz',
+      },
+      {
+        label: 'Tenant isolation',
+        detail: 'Postgres row-level security',
+        path: 'packages/application-foundation/src/tenancy',
+      },
+      {
+        label: 'Audit log',
+        detail: 'append-only events',
+        path: 'packages/application-foundation/src/audit',
+      },
+    ],
+  },
+} as const;
 export const KIROWEEN = {
   title: 'Kiroween 2026',
   subtitle: 'Built for the Kiroween 2026 hackathon, Skeleton Crew category.',
@@ -174,7 +245,7 @@ export const FINAL_CTA = {
 /** Top navigation. Each target is a section of this page or a file in the repository. */
 export const NAV = [
   { href: '#how-it-works', label: 'Product' },
-  { href: '#kiroween', label: 'Solutions' },
+  { href: '#solutions', label: 'Solutions' },
   { href: '#kiro', label: 'Platform' },
   { href: `${REPO_URL}/blob/main/README.md`, label: 'Docs' },
   // No blog exists yet. Points at the repository until one does.
@@ -191,6 +262,7 @@ export const FOOTER_COLUMNS = [
     title: 'Product',
     links: [
       { label: 'How it works', href: '#how-it-works' },
+      { label: 'Solutions', href: '#solutions' },
       { label: 'Built with Kiro', href: '#kiro' },
     ],
   },
@@ -225,6 +297,8 @@ export const SOCIAL = [{ label: 'Lathe on GitHub', href: REPO_URL, icon: 'github
 /** Every claim on the page, for the claims test. Each one renders exactly one status. */
 export const ALL_CLAIMS: readonly Pick<Claim, 'id' | 'status' | 'evidence'>[] = [
   WORKFLOW,
+  ...SOLUTIONS.apps,
+  SOLUTIONS.foundation,
   ...KIROWEEN.cards,
   BUILT_WITH_KIRO,
 ];

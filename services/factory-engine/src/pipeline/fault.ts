@@ -49,7 +49,27 @@ export type FaultResult =
   | { readonly applied: true; readonly patch: Patch; readonly injection: FaultInjection };
 
 const KB_PATH = /(^|\/)kb\//;
-const TENANT_FILTER_LINE = /^\+\s*eq\(\s*[A-Za-z_$][\w$]*\.orgId\s*,\s*ctx\.orgId\s*\),?\s*$/;
+/** An added line that is only `eq(<table>.orgId, <org value>)`, for example `ctx.orgId` or `orgId`. */
+const TENANT_FILTER_LINE =
+  /^\+\s*eq\(\s*[A-Za-z_$][\w$]*\.orgId\s*,\s*[A-Za-z_$][\w$.]*\s*\),?\s*$/;
+/** Added KB lines that mention orgId, shown when no filter line can be dropped. */
+export function tenantFilterCandidates(diff: string): string[] {
+  let file = '';
+  const out: string[] = [];
+  for (const line of diff.split('\n')) {
+    const f = FILE_HEADER.exec(line);
+    if (f) file = f[1] ?? '';
+    else if (
+      line.startsWith('+') &&
+      !line.startsWith('+++') &&
+      KB_PATH.test(file) &&
+      /orgId/.test(line)
+    )
+      out.push(`${file.split('/').pop() ?? ''}: ${line.slice(1).trim().slice(0, 120)}`);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
 const FILE_HEADER = /^diff --git a\/.+ b\/(.+)$/;
 const HUNK_HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))?( @@.*)$/;
 
@@ -135,7 +155,7 @@ export function applyFault(run: FaultRun, patch: Patch): FaultResult {
   if (dropped === null)
     throw new FaultInjectionError(
       'fault_not_applicable',
-      'No removable tenant filter found in a KB file of the patch',
+      `No removable tenant filter found in a KB file of the patch. orgId lines: ${tenantFilterCandidates(patch.diff).join(' | ') || 'none'}`,
     );
   const injectedPatch = `--- a/${dropped.file}\n+++ b/${dropped.file}\n@@ -1 +0,0 @@\n-${dropped.removed}\n`;
   const faulted = Patch.parse({

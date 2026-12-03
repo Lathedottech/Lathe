@@ -125,6 +125,16 @@ function checkPaths(paths: readonly string[], roots: readonly string[]): PathChe
  * Symlinks are not resolved here; the sandbox must not contain links that leave the
  * mounts (P4-02).
  */
+/** Names of the top-level input fields, never their values (for rejection reasons). */
+function inputKeys(raw: unknown): string {
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return 'none';
+  return (
+    Object.keys(raw)
+      .slice(0, 8)
+      .map((k) => k.slice(0, 30))
+      .join(',') || 'none'
+  );
+}
 export function decidePermission(
   policy: PermissionPolicy | undefined,
   toolCall: PermissionParams['toolCall'],
@@ -137,7 +147,10 @@ export function decidePermission(
   const isThink = kind === 'think';
   if (kind === 'execute') return { allowed: false, reason: 'commands not allowed' };
   if (!isRead && !isWrite && !isThink)
-    return { allowed: false, reason: `tool kind ${kind.slice(0, 50)} not allowed` };
+    return {
+      allowed: false,
+      reason: `tool kind ${kind.slice(0, 50)} not allowed (input keys: ${inputKeys(toolCall.rawInput)})`,
+    };
 
   const located = toolCall.locations?.map((l) => l.path) ?? [];
   const raw = collectRawPaths(toolCall.rawInput, true);

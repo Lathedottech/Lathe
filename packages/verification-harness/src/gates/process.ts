@@ -5,6 +5,8 @@ export interface CommandSpec {
   readonly args: readonly string[];
   readonly cwd: string;
   readonly timeoutMs: number;
+  /** Extra variables for this command only (regression steps). Never logged. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 export interface CommandResult {
   readonly exitCode: number | null;
@@ -50,7 +52,7 @@ export const runCommand: CommandRunner = (spec) =>
     const args = win ? spec.args.map(winQuote) : [...spec.args];
     const child = spawn(spec.cmd, args, {
       cwd: spec.cwd,
-      env: cleanEnv(),
+      env: { ...cleanEnv(), ...spec.env },
       shell: win,
       detached: !win,
       stdio: ['ignore', 'pipe', 'pipe'],

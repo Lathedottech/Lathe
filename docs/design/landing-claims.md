@@ -24,6 +24,9 @@ Hero (not a capability claim, states the design): "Lathe: your Mini Software Fac
 | `platform-kiro` | The Lathe platform | Built and tested | `integrations/kiro/src/adapter.ts`, `src/sandbox/docker-args.test.ts`, `agents/builder.json`, `docs/spikes/kiro-acp.md` | pending |
 | `platform-verification` | The Lathe platform | Built and tested | `packages/verification-harness/src/gates/protected-paths.ts`, `suites/tenant-isolation/tenant-isolation.test.ts`, `suites/rbac/rbac.test.ts`. The property-based suite and the secret scan and dependency audit gate are in review (PR #49) and are not claimed | pending |
 | `platform-agents` | The Lathe platform | Built and tested | `integrations/kiro/agents/planner.json`, `builder.json`, `repair.json` | pending |
+| `kiroween-problem` | Kiroween 2026 | Built and tested | `packages/verification-harness/src/gates/protected-paths.ts`, `services/factory-engine/src/pipeline/protected-paths.ts` | pending |
+| `kiroween-playful` | Kiroween 2026 | Planned | `docs/handoffs/architect-to-frontend-ui-reference.md` (ghost guide P9-09) | pending |
+| `kiroween-impact` | Kiroween 2026 | Built and tested | `LICENSE`, `templates/app-starter`, `packages/application-foundation/src/index.ts` | pending |
 | `kiro-dev-time` | Built with Kiro | Built and tested | `.kiro/agents`, `.kiro/steering`, `.kiro/specs`, `docs/kiro-usage.md` | pending |
 
 ## Notes for the sign-off

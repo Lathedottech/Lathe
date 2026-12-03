@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "adr": "docs/adr/0008-mvp-verification-gates.md",
+  "deferred": {
+    "tenant-isolation": "the HTTP tenant-isolation suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+    "rbac": "the RBAC matrix suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+    "properties": "the property suite is in review (PR #49) and needs the app launcher (P2-08) for live runs",
+    "security": "the security gate is in review (PR #49) and pnpm audit needs network, which the verifier does not have"
+  }
+}

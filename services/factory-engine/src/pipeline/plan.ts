@@ -11,6 +11,7 @@ import type { SpecDocument } from '../domain/spec.js';
 import { redactString, type EvidenceLog } from '../evidence/index.js';
 import type { EngineCapability } from '../orchestrator/capability.js';
 import { RunStateError, transitionRun, type RunStore } from '../orchestrator/index.js';
+import { describeAgentError } from './error-detail.js';
 
 /** Where the planner's spec comes from. The spec is data, never instructions. */
 export interface SpecSource {
@@ -185,7 +186,7 @@ async function runSession(
     return {
       kind: 'error',
       reason: 'plan_agent_error',
-      detail: error instanceof Error ? error.name : 'unknown error',
+      detail: describeAgentError(error),
     };
   } finally {
     if (timer !== undefined) clearTimeout(timer);

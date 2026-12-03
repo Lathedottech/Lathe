@@ -84,27 +84,31 @@ try {
     console.log('seeded Demo Org and 3 users');
   }
   const id = parseOrgId(orgId);
-  const created = await withTenant(db, id, async (tx) => {
-    const [found] = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(and(eq(projects.orgId, id), eq(projects.slug, 'support-desk')));
-    if (found) {
-      await tx
-        .update(projects)
-        .set({ repoOwner: 'Lathedottech', repoName: 'Lathe' })
-        .where(and(eq(projects.orgId, id), eq(projects.slug, 'support-desk')));
-      return false;
-    }
-    await tx
-      .insert(projects)
-      .values({ orgId: id, name: 'Support Desk', slug: 'support-desk', targetApp: 'support-desk',
+  // One project per app built on the skeleton. Both point at this repository.
+  const apps = [
+    { name: 'Support Desk', slug: 'support-desk', targetApp: 'support-desk' },
+    { name: 'Team Operations', slug: 'team-operations', targetApp: 'team-operations' },
+  ] as const;
+  for (const app of apps) {
+    const created = await withTenant(db, id, async (tx) => {
+      const where = and(eq(projects.orgId, id), eq(projects.slug, app.slug));
+      const [found] = await tx.select({ id: projects.id }).from(projects).where(where);
+      if (found) {
+        await tx.update(projects).set({ repoOwner: 'Lathedottech', repoName: 'Lathe' }).where(where);
+        return false;
+      }
+      await tx.insert(projects).values({
+        orgId: id,
+        name: app.name,
+        slug: app.slug,
+        targetApp: app.targetApp,
         repoOwner: 'Lathedottech',
         repoName: 'Lathe',
       });
-    return true;
-  });
-  console.log(created ? 'created project Support Desk' : 'project Support Desk already exists');
+      return true;
+    });
+    console.log(created ? `created project ${app.name}` : `project ${app.name} already exists`);
+  }
   console.log(`LATHE_DEMO_ORG_ID=${orgId}`);
 } finally {
   await pool.end();

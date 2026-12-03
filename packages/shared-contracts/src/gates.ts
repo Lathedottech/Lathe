@@ -29,6 +29,9 @@
  * not earn:
  *   - gates appear exactly once each, in `GATE_ORDER`;
  *   - gates run fail-fast: after the first non-passing gate, all later gates are `not_run`;
+ *   - v1.4: a gate the trusted harness policy defers (ADR 0008) is `deferred`: never run, never
+ *     a pass, no findings, a summary starting with "Deferred:", allowed in any position and
+ *     ignored by fail-fast and by `overall`;
  *   - `overall` follows from the gates (`error` beats `failed` beats `passed`);
  *   - a failed gate carries at least one finding;
  *   - an injected demo fault is always labeled `injected by Lathe`.
@@ -59,7 +62,7 @@ export type GateId = z.infer<typeof GateId>;
 /** Execution order. Equal to the declaration order of `GateId`. */
 export const GATE_ORDER: readonly GateId[] = GateId.options;
 
-export const GateStatus = z.enum(['passed', 'failed', 'error', 'not_run']);
+export const GateStatus = z.enum(['passed', 'failed', 'error', 'not_run', 'deferred']);
 export type GateStatus = z.infer<typeof GateStatus>;
 
 export const Severity = z.enum(['info', 'low', 'medium', 'high', 'critical']);
@@ -104,6 +107,16 @@ export const GateResult = z
         code: 'custom',
         path: ['status'],
         message: 'a gate that did not run has no findings and no duration',
+      });
+    if (
+      g.status === 'deferred' &&
+      (g.findings.length > 0 || g.durationMs > 0 || !g.summary.startsWith('Deferred:'))
+    )
+      ctx.addIssue({
+        code: 'custom',
+        path: ['status'],
+        message:
+          'a deferred gate has no findings, no duration and a summary starting with Deferred:',
       });
   });
 export type GateResult = z.infer<typeof GateResult>;
@@ -160,8 +173,9 @@ export const VerificationReport = z
       });
       return;
     }
-    const firstStop = r.gates.findIndex((g) => g.status !== 'passed');
+    const firstStop = r.gates.findIndex((g) => g.status !== 'passed' && g.status !== 'deferred');
     r.gates.forEach((g, i) => {
+      if (g.status === 'deferred') return;
       const mustNotRun = firstStop !== -1 && i > firstStop;
       if (mustNotRun && g.status !== 'not_run')
         ctx.addIssue({

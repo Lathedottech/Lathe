@@ -8,6 +8,7 @@
     "build": "next build --webpack",
     "start": "next start",
     "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint .",
     "db:create": "tsx scripts/create-db.ts",
     "migrate": "tsx scripts/migrate.ts",
     "seed": "tsx scripts/seed.ts",

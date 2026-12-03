@@ -21,6 +21,12 @@ export interface RunInput {
   readonly policySha256: string;
   /** Injected clock, so tests are deterministic. */
   readonly now: () => Date;
+  /**
+   * Gates deferred by the trusted policy (policies/deferred-gates.json), with the reason. A
+   * deferred gate is never run and never passes: it is reported as `deferred` with a summary
+   * that starts with "Deferred:", and it does not stop the gates after it.
+   */
+  readonly deferred?: Readonly<Partial<Record<GateId, string>>>;
 }
 
 const MAX_SUMMARY = 500;
@@ -66,6 +72,18 @@ export async function runVerification(input: RunInput): Promise<VerificationRepo
   const gates: GateResult[] = [];
   let stopped = false;
   for (const id of GATE_ORDER) {
+    const deferredReason = input.deferred?.[id];
+    if (deferredReason !== undefined) {
+      gates.push({
+        gate: id,
+        status: 'deferred',
+        durationMs: 0,
+        summary: clip(`Deferred: ${deferredReason}`),
+        findings: [],
+        artifacts: [],
+      });
+      continue;
+    }
     if (stopped) {
       gates.push({
         gate: id,

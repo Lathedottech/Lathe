@@ -382,8 +382,7 @@
   padding: var(--space-5) 0;
   border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1rem;
-  background:
-    var(--mk-black-glass-sheen);
+  background: var(--mk-black-glass-sheen);
   box-shadow: var(--mk-steps-shadow);
   list-style: none;
   backdrop-filter: blur(18px) saturate(140%);
@@ -550,8 +549,7 @@
   padding: var(--space-6);
   border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1.5rem;
-  background:
-    var(--mk-black-glass-sheen);
+  background: var(--mk-black-glass-sheen);
   box-shadow: var(--mk-shadow-card);
   backdrop-filter: blur(16px);
 }
@@ -689,8 +687,7 @@
   padding: var(--space-6);
   border: var(--border-width) solid var(--mk-silver-edge);
   border-radius: 1.5rem;
-  background:
-    var(--mk-black-glass-sheen);
+  background: var(--mk-black-glass-sheen);
 }
 
 .finalText {
@@ -902,6 +899,74 @@
 .hero + .section {
   margin-top: calc(-1 * var(--space-7));
 }
-.brandText { display: flex; flex-direction: column; line-height: 1.15; }
-.brandSub { font-size: 0.7rem; color: var(--mk-text-muted); letter-spacing: 0.02em; }
+.brandText {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.brandSub {
+  font-size: 0.7rem;
+  color: var(--mk-text-muted);
+  letter-spacing: 0.02em;
+}
 
+/* Solutions: compact two-app row and foundation pills */
+.solutions {
+  display: grid;
+  gap: var(--space-3);
+}
+.solHeading {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.solGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--space-3);
+}
+.solCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--mk-silver-edge);
+  border-radius: 0.75rem;
+  background: var(--mk-black-glass-sheen);
+}
+.solIcon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border: var(--border-width) solid var(--mk-silver-edge);
+  border-radius: 0.5rem;
+  color: var(--mk-silver);
+}
+.solTitle {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.solText {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+.solFoundation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: 0.8rem;
+}
+.solFoundationLabel {
+  opacity: 0.75;
+}
+.solPill {
+  padding: 0.15rem 0.6rem;
+  border: var(--border-width) solid var(--mk-silver-edge);
+  border-radius: 999px;
+}

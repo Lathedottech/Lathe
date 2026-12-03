@@ -21,6 +21,7 @@ import {
   NAV,
   NAV_ACTIONS,
   SOCIAL,
+  SOLUTIONS,
   WORKFLOW,
   type Claim,
 } from './content';
@@ -60,6 +61,36 @@ export default function LandingPage() {
           <Hero {...HERO} />
 
           <StepsRow id="how-it-works" title={WORKFLOW.title} steps={WORKFLOW.steps} />
+
+          <section id="solutions" className={styles.solutions} aria-labelledby="solutions-title">
+            <div>
+              <h2 id="solutions-title" className={styles.solHeading}>
+                {SOLUTIONS.title}
+              </h2>
+              <p className={styles.solText}>{SOLUTIONS.subtitle}</p>
+            </div>
+            <div className={styles.solGrid}>
+              {SOLUTIONS.apps.map((app) => (
+                <article key={app.id} className={styles.solCard}>
+                  <span className={styles.solIcon}>
+                    <Icon name={app.icon} size={18} />
+                  </span>
+                  <div>
+                    <h3 className={styles.solTitle}>{app.title}</h3>
+                    <p className={styles.solText}>{app.text}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <p className={styles.solFoundation}>
+              <span className={styles.solFoundationLabel}>{SOLUTIONS.foundation.title}:</span>
+              {SOLUTIONS.foundation.chips.map((chip) => (
+                <span key={chip.path} className={styles.solPill}>
+                  {chip.label}
+                </span>
+              ))}
+            </p>
+          </section>
 
           <InfoPanel
             id="kiroween"

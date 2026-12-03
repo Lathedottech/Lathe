@@ -2,13 +2,41 @@
   "version": 1,
   "timeoutMs": 600000,
   "static": [
-    { "name": "typecheck", "args": ["run", "typecheck"] },
-    { "name": "lint", "args": ["run", "lint"] },
-    { "name": "build", "args": ["run", "build"] }
+    {
+      "name": "typecheck",
+      "args": ["run", "typecheck"]
+    },
+    {
+      "name": "lint",
+      "args": ["run", "lint"]
+    },
+    {
+      "name": "build",
+      "args": ["run", "build"]
+    }
   ],
   "tests": {
     "args": ["exec", "vitest", "run", "--reporter=json", "--outputFile={report}"],
     "defaultMinTests": 1,
-    "minTests": { "support-desk": 59, "team-operations": 49 }
+    "minTests": {
+      "support-desk": 59,
+      "team-operations": 49
+    }
+  },
+  "regression": {
+    "support-desk": {
+      "name": "KB Tenant-Scope Regression",
+      "when": "src/kb",
+      "args": [
+        "exec",
+        "vitest",
+        "run",
+        "--config",
+        "vitest.kb-scope.config.ts",
+        "--reporter=json",
+        "--outputFile={report}"
+      ],
+      "minTests": 4
+    }
   }
 }

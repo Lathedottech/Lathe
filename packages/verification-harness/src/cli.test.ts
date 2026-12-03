@@ -39,14 +39,15 @@ describe('lathe-verify', () => {
     expect(await main(args(path), quiet)).toBe(2);
     const r = await readReport(path);
     expect(r.overall).toBe('error');
+    // tenant-isolation, rbac, properties and security are deferred by policies/deferred-gates.json.
     expect(r.gates.map((g) => g.status)).toEqual([
       'error',
       'not_run',
       'not_run',
-      'not_run',
-      'not_run',
-      'not_run',
-      'not_run',
+      'deferred',
+      'deferred',
+      'deferred',
+      'deferred',
     ]);
     expect(r.harnessSha256).toMatch(/^[a-f0-9]{64}$/);
   });

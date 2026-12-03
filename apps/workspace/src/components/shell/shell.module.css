@@ -27,7 +27,7 @@
 }
 
 .main {
-  padding: var(--space-5) var(--space-6) var(--space-7);
+  padding: var(--space-4) var(--space-5) var(--space-5);
   min-width: 0;
 }
 

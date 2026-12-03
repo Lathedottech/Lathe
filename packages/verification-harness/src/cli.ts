@@ -11,6 +11,7 @@ import {
 } from '@lathe/shared-contracts';
 import type { Gate } from './gate.js';
 import { harnessHash, hashTree } from './hash.js';
+import { loadDeferredGates } from './deferred.js';
 import { defaultGates } from './registry.js';
 import { runVerification } from './runner.js';
 
@@ -114,8 +115,18 @@ export async function main(argv: readonly string[], deps: CliDeps = {}): Promise
     }
   }
   const policyDir = deps.policyDir ?? resolve(PACKAGE_DIR, 'policies');
+  let deferred: Record<string, string>;
+  try {
+    deferred = await loadDeferredGates(policyDir);
+  } catch (error) {
+    stderr(
+      `deferred-gates policy unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return VERIFY_EXIT_CODES.error;
+  }
   const report = await runVerification({
     ...request.data,
+    deferred,
     patch,
     gates: deps.gates ?? defaultGates(policyDir),
     harnessSha256: deps.harnessDir

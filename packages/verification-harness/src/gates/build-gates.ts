@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
@@ -6,6 +7,7 @@ import { z } from 'zod';
 import type { Gate, GateContext, GateOutcome } from '../gate.js';
 import { checkFailsInSources, checkStaticIntegrity, checkTestIntegrity } from './integrity.js';
 import { runCommand, tail, type CommandRunner } from './process.js';
+import { RegressionStep, runRegression } from './regression.js';
 
 /** `policies/static-tests.json`. Commands are constants; they never come from the agent. */
 export const StaticTestsPolicy = z.strictObject({
@@ -26,6 +28,8 @@ export const StaticTestsPolicy = z.strictObject({
     defaultMinTests: z.number().int().min(1),
     minTests: z.record(z.string(), z.number().int().min(1)),
   }),
+  /** Module regression steps per app (ADR 0008), run after the unit tests. */
+  regression: z.record(z.string(), RegressionStep).optional(),
 });
 export type StaticTestsPolicy = z.infer<typeof StaticTestsPolicy>;
 
@@ -276,13 +280,25 @@ export function testsGate(policyFile: string, run: CommandRunner = runCommand): 
               `test command exited with code ${String(r.exitCode)}:\n${tail(r.output, OUTPUT_IN_FINDING)}`,
             ),
           );
+        let regressionNote = '';
+        const step = policy.regression?.[ctx.app];
+        if (step !== undefined && existsSync(join(app.dir, step.when))) {
+          const reg = await runRegression(step, app.dir, policy.timeoutMs, run, reportDir);
+          if (reg.error !== undefined) return result('error', reg.error, []);
+          findings.push(...reg.findings);
+          regressionNote = `; ${step.name}: ${reg.note}`;
+        }
         return findings.length > 0
           ? result(
               'failed',
-              `${findings.length} finding(s) in the test run${baselineNote}`,
+              `${findings.length} finding(s) in the test run${baselineNote}${regressionNote}`,
               findings,
             )
-          : result('passed', `${counts?.numPassedTests ?? 0} tests passed${baselineNote}`, []);
+          : result(
+              'passed',
+              `${counts?.numPassedTests ?? 0} tests passed${baselineNote}${regressionNote}`,
+              [],
+            );
       } finally {
         await rm(reportDir, { recursive: true, force: true });
       }

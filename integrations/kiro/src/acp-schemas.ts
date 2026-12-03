@@ -50,6 +50,11 @@ export const ToolCallUpdateMsg = UpdateBase.extend({
   sessionUpdate: z.literal('tool_call'),
   toolCallId: z.string().min(1).max(200),
   title: z.string().optional(),
+  kind: z.string().max(100).optional(),
+  locations: z
+    .array(z.object({ path: z.string().max(4096) }))
+    .max(50)
+    .optional(),
   status: ToolStatus.optional(),
   rawInput: z.unknown().optional(),
 });

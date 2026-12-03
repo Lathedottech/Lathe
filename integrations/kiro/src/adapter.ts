@@ -51,6 +51,8 @@ export interface AcpAdapterOptions {
   now?: () => Date;
 }
 
+/** Tool calls remembered per session for permission checks. */
+const MAX_REMEMBERED_TOOL_CALLS = 1000;
 const DEFAULTS = {
   command: 'kiro-cli',
   args: ['acp'] as readonly string[],
@@ -107,6 +109,10 @@ function errorMessage(e: unknown): string {
 
 class AcpSession implements KiroSession {
   id: SessionId = SessionId.parse('pending');
+  private readonly toolCalls = new Map<
+    string,
+    { kind?: string; locations?: { path: string }[]; rawInput?: unknown }
+  >();
   private readonly log: KiroEvent[] = [];
   private waiters: Array<() => void> = [];
   private finished = false;
@@ -431,6 +437,12 @@ class AcpSession implements KiroSession {
       this.protocolError('invalid session/update');
       return;
     }
+    // Kiro may announce session state (for example available commands) before its
+    // session/new response arrives. Nothing has been prompted yet, so drop it.
+    if (this.id === 'pending') {
+      this.ignore('session/update:before-session');
+      return;
+    }
     if (p.data.sessionId !== this.id) {
       this.protocolError('session/update for another session');
       return;
@@ -448,6 +460,13 @@ class AcpSession implements KiroSession {
       case 'tool_call': {
         const c = ToolCallUpdateMsg.safeParse(update);
         if (!c.success) return this.protocolError('invalid tool_call');
+        // Kiro sends kind and locations here; its permission request may omit them.
+        if (this.toolCalls.size < MAX_REMEMBERED_TOOL_CALLS)
+          this.toolCalls.set(c.data.toolCallId, {
+            ...(c.data.kind !== undefined ? { kind: c.data.kind } : {}),
+            ...(c.data.locations !== undefined ? { locations: c.data.locations } : {}),
+            ...(c.data.rawInput !== undefined ? { rawInput: c.data.rawInput } : {}),
+          });
         this.emit({
           type: 'tool_call',
           toolCallId: c.data.toolCallId,
@@ -494,7 +513,22 @@ class AcpSession implements KiroSession {
       });
       return;
     }
-    const { toolCall, options } = p.data;
+    const { options } = p.data;
+    // Fill fields the request omits from the tool_call notice with the same id (sent by
+    // Kiro, not the model). Fields present in the request always win.
+    const seen = this.toolCalls.get(p.data.toolCall.toolCallId);
+    const toolCall = {
+      ...p.data.toolCall,
+      ...(p.data.toolCall.kind === undefined && seen?.kind !== undefined
+        ? { kind: seen.kind }
+        : {}),
+      ...(p.data.toolCall.locations === undefined && seen?.locations !== undefined
+        ? { locations: seen.locations }
+        : {}),
+      ...(p.data.toolCall.rawInput === undefined && seen?.rawInput !== undefined
+        ? { rawInput: seen.rawInput }
+        : {}),
+    };
     const policy: PermissionPolicy | undefined = this.request.permissionPolicy;
     let decision = decidePermission(policy, toolCall, this.readRoots);
     const allowOption = options.find((o) => o.kind === 'allow_once');
