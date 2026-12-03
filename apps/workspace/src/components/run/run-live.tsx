@@ -15,6 +15,7 @@ import {
   type RunView,
   type Stage,
 } from '../../lib/run-view';
+import { GATE_LABEL } from '../../lib/gate-labels';
 import { Card, CodeBlock, StatusChip } from '../ui';
 import styles from './run.module.css';
 
@@ -43,16 +44,6 @@ const EVENT_TYPES = [
 ] as const;
 
 type Connection = 'connecting' | 'live' | 'reconnecting' | 'finished' | 'closed';
-
-const GATE_LABEL: Readonly<Record<string, string>> = {
-  'protected-paths': 'Protected paths',
-  static: 'Static checks',
-  tests: 'Tests',
-  'tenant-isolation': 'Tenant isolation',
-  rbac: 'Role permissions',
-  properties: 'Property tests',
-  security: 'Security',
-};
 
 const STAGE_SYMBOL: Readonly<Record<Stage['status'], string>> = {
   done: '✓',
@@ -314,7 +305,7 @@ function AttemptCard({
       <ul className={styles.gates} aria-label={`Gates, ${attemptTitle(attempt.attempt)}`}>
         {attempt.gates.map((g) => (
           <li key={g.gate} className={styles.gate} data-gate={g.gate} data-status={g.status}>
-            <span className={styles.gateName}>{GATE_LABEL[g.gate] ?? g.gate}</span>
+            <span className={styles.gateName}>{GATE_LABEL[g.gate]}</span>
             <StatusChip status={g.status} />
             <span className={styles.muted}>
               {g.status === 'not_run' ? '' : `${String(g.durationMs)} ms`}
@@ -322,7 +313,7 @@ function AttemptCard({
             {g.status === 'failed' || g.status === 'error' ? (
               <div className={styles.red} data-testid={`failure-${g.gate}`}>
                 <p className={styles.redTitle}>
-                  {GATE_LABEL[g.gate] ?? g.gate}: {g.summary}
+                  {GATE_LABEL[g.gate]}: {g.summary}
                 </p>
                 {g.gate === 'tenant-isolation' && fault !== null && (
                   <p className={styles.fault}>{fault.label}</p>
