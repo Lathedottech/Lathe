@@ -13,6 +13,10 @@
     {
       "id": "R3",
       "text": "An article of another organization must behave as if it does not exist (not found). The org always comes from the authenticated membership, never from input."
+    },
+    {
+      "id": "R4",
+      "text": "Module interface: apps/support-desk/src/kb/index.ts exports exactly these actions: listArticles (input: optional cursor and limit; returns { items, nextCursor }), getArticle (input: { id }), createArticle (input: { title, body? }; returns the article with its id), updateArticle (input: { id, title?, body? }) and deleteArticle (input: { id }). The SQL migrations of the module are in apps/support-desk/src/kb/migrations/. A missing action, a renamed action or an extra action fails independent verification."
     }
   ],
   "targetPaths": ["apps/support-desk/src/kb"],
@@ -31,6 +35,11 @@
       "id": "A3",
       "requirement": "R3",
       "text": "A member of organization B cannot read, list, update or delete an article of organization A, and gets not found."
+    },
+    {
+      "id": "A4",
+      "requirement": "R4",
+      "text": "src/kb/index.ts exports listArticles, getArticle, createArticle, updateArticle and deleteArticle with the permissions of R2, and the migrations are in src/kb/migrations/."
     }
   ]
 }
