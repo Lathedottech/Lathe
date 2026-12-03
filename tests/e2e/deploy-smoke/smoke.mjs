@@ -1,6 +1,8 @@
 // Smoke check of the running apps (P11-03). Needs no credentials and prints no secrets.
 // Usage: node tests/e2e/deploy-smoke/smoke.mjs
 // Override the targets with SMOKE_SUPPORT_DESK_URL and SMOKE_TEAM_OPERATIONS_URL.
+/* global console, fetch, URL */
+import process from 'node:process';
 
 const targets = [
   { name: 'support-desk', base: process.env.SMOKE_SUPPORT_DESK_URL ?? 'http://localhost:3101' },
