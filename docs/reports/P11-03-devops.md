@@ -1,0 +1,83 @@
+# P11-03 report: deploy artifacts and prod-like local run
+
+Author: Person B (fullstack), working as the devops role for this task. A said yes to start in chat.
+Branch: `task/P11-03-deploy-artifacts`, from `origin/main` at `bd1ab26`.
+
+## 1. Objective completed
+
+**Partially completed.** The local prod-like run and its checks are done. The Vercel and Neon config is not written, because the hosting decision (D13) is not confirmed by A. P11-06 (deploy) is not started.
+
+## 2. Files created or modified
+
+Created (untracked, not committed):
+- `infra/deploy/.env.example`: variable names only, no values.
+- `infra/deploy/local-prod.ps1`: starts Postgres from `infra/docker-compose.yml`, then for each app runs `db:create`, `migrate` (owner role), `seed` (app role), `build`, and starts `next start`.
+- `infra/deploy/verify-app-role.sql`: checks the app role is not a superuser, has no `BYPASSRLS`, owns no tables, and that every tenant table (a table with an `org_id` column) has RLS enabled and forced.
+- `tests/e2e/deploy-smoke/smoke.mjs`: checks the auth route answers, `/v1/me` refuses a visitor with no session, and an unknown route returns 404.
+- `docs/reports/P11-03-devops.md` (this file).
+
+Modified: none in `apps/`, `packages/` or `services/`.
+
+## 3. Technical decisions
+
+- **Local stack only.** Rejected: writing Vercel and Neon config now. The hosting decision (D13) is not confirmed, so the config could be wrong.
+- **Reuse `infra/docker-compose.yml`** for Postgres. Rejected: a new compose file. The existing file already creates the owner and the non-owner app role without `BYPASSRLS`.
+- **Use each app's own scripts** (`db:create`, `migrate`, `seed`). Rejected: new migration code. The app scripts already use the owner role for migrations and the app role for seeds.
+- **`db:create` uses the Postgres superuser, local only.** The app code says a deployment creates the database outside the app. The local stack is the only place this script runs.
+- **Launch with `cmd.exe /c pnpm ...`.** Rejected: `Start-Process pnpm`. On Windows `pnpm` is a `.ps1` shim, and `Start-Process` cannot run it (this failed on the first run).
+- **Secrets are random values generated for each run and held only in the shell.** Nothing is written to disk. The `.env.example` has names only.
+- **The SQL role check looks only at tables with an `org_id` column.** Rejected: checking every table. The first version flagged the six Better Auth tables (`users`, `sessions`, `accounts`, `verifications`, `rate_limits`, `schema_migrations`), which are global and not tenant tables.
+
+## 4. Tests executed
+
+Run from `C:\Users\Bg\p11-03`:
+
+```
+powershell -File infra/deploy/local-prod.ps1      # with the env variables set in the shell
+node tests/e2e/deploy-smoke/smoke.mjs
+Get-Content infra/deploy/verify-app-role.sql -Raw |
+  docker exec -i lathe-p11-local-postgres-1 psql -U lathe_super -d <db> -v app_role=lathe_app -f -
+pnpm exec prettier --check tests/e2e/deploy-smoke/smoke.mjs
+```
+
+## 5. Results
+
+- `local-prod.ps1` (final run): exit 0. Both apps built, both started (`started support-desk on http://localhost:3101`, `started team-operations on http://localhost:3102`).
+- Smoke script: `all smoke checks passed`, exit 0.
+
+```
+PASS support-desk auth get-session answers (HTTP 200)
+PASS support-desk /v1/me refuses a visitor with no session (HTTP 401)
+PASS support-desk unknown route is 404 (HTTP 404)
+PASS team-operations auth get-session answers (HTTP 200)
+PASS team-operations /v1/me refuses a visitor with no session (HTTP 401)
+PASS team-operations unknown route is 404 (HTTP 404)
+```
+
+- App-role check, `lathe_p11_support_desk`: role `lathe_app` has `rolsuper = f`, `rolbypassrls = f`; tables owned by the app role = 0; tenant tables = 8; tenant tables without RLS enforced = 0 rows.
+- App-role check, `lathe_p11_team_operations`: role `lathe_app` has `rolsuper = f`, `rolbypassrls = f`; tables owned by the app role = 0; tenant tables = 9; tenant tables without RLS enforced = 0 rows.
+- Prettier: fixed one formatting issue in `smoke.mjs`; the check now passes.
+
+Earlier failed attempts, for the record:
+- First `local-prod.ps1` run stopped at `docker compose up` because `$ErrorActionPreference = 'Stop'` turned Docker's progress output into an error. Fixed by checking exit codes instead.
+- Second run started only `team-operations`, because `Start-Process pnpm` failed for `support-desk` and the script still printed "started". Fixed by using `cmd.exe` and checking the process ID.
+- The first SQL check listed six auth tables as failing. Fixed by limiting the check to tenant tables.
+
+## 6. Remaining issues
+
+- **Vercel and Neon config is not written.** Needs A's confirmation of D13.
+- **Production Neon role setup is not done.** The production non-owner role must be created on Neon and checked with `verify-app-role.sql`.
+- **Production smoke is not run.** It belongs to P11-06 and P11-07.
+- **The local stack uses random secrets that are not stored.** Re-running it needs new values, and the database must be reset (`down -v`) first.
+- **Port 5432 was in use on the machine,** so the stack runs on 5545.
+- **The local smoke check covers only the auth route and the API refusal.** It does not run a real sign-in. The Playwright specs were not run for this task.
+
+## 7. Dependencies or blockers
+
+- A confirms D13 (Vercel and Neon) in writing.
+- A approves P11-06 (the deploy) before anything is deployed.
+- Vercel and Neon accounts, created by the team with the team email. No credentials in the repo or in chat.
+
+## 8. Recommended next task
+
+P11-06 after A approves D13 and the deploy: write the Vercel and Neon config under `infra/deploy/`, create the Neon app role with `verify-app-role.sql`, and run `smoke.mjs` against the deployed URLs.
