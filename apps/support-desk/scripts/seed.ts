@@ -8,7 +8,7 @@
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { createAuth, seedDemo, users } from '@lathe/application-foundation';
+import { createAuth, seedDemo, users, pgSslOption } from '@lathe/application-foundation';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { inArray } from 'drizzle-orm';
 import pg from 'pg';
@@ -23,6 +23,7 @@ export async function seed(source: EnvSource = process.env): Promise<'created' |
 
   const pool = new pg.Pool({
     host: env.POSTGRES_HOST,
+    ...pgSslOption(env.POSTGRES_SSL),
     port: env.POSTGRES_PORT,
     database: env.database,
     user: env.LATHE_DB_APP_ROLE,

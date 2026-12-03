@@ -81,3 +81,39 @@ Earlier failed attempts, for the record:
 ## 8. Recommended next task
 
 P11-06 after A approves D13 and the deploy: write the Vercel and Neon config under `infra/deploy/`, create the Neon app role with `verify-app-role.sql`, and run `smoke.mjs` against the deployed URLs.
+
+## Addendum: POSTGRES_SSL (approved by A, with conditions)
+
+A approved the change with these conditions. Each one is met:
+
+- **Off by default.** POSTGRES_SSL is an enum, disable | require, default disable. Without it, every client connects exactly as before.
+- **Verification stays on.** equire gives ssl: { rejectUnauthorized: true }. Nothing sets ejectUnauthorized: false.
+- **One helper.** pgSslOption() in packages/application-foundation/src/db/ssl.ts, exported from the package index. The four clients per app (deps.ts, migrate.ts, seed.ts, create-db.ts) spread its result into their pg options.
+- **Template updated.** The same change is in 	emplates/app-starter.
+- **Deploy config.** POSTGRES_SSL (name only) added to infra/deploy/.env.example and to the root .env.example. Set it to equire in Vercel.
+
+Files changed: packages/application-foundation/src/db/ssl.ts (new), ssl.test.ts (new), src/index.ts; pps/*/src/server/env.ts, env.test.ts (new), deps.ts; pps/*/scripts/migrate.ts, seed.ts, create-db.ts; the same in 	emplates/app-starter; .env.example, infra/deploy/.env.example.
+
+### Real command output
+
+```
+pnpm exec prettier --write (changed files)   exit 0
+pnpm typecheck                               exit 0
+pnpm lint                                    exit 0  (no dependency violations)
+pnpm format:check                            exit 0  (All matched files use Prettier code style!)
+pnpm test                                    exit 0
+  Test Files  85 passed (85)
+  Tests  1275 passed | 5 skipped (1280)
+pnpm --dir apps/support-desk run db:create          exit 0  (database created)
+pnpm --dir apps/team-operations run db:create       exit 0
+pnpm --dir apps/support-desk run test:integration   exit 0
+  Test Files  1 passed (1)   Tests  33 passed (33)
+pnpm --dir apps/team-operations run test:integration exit 0
+  Test Files  1 passed (1)   Tests  25 passed (25)
+pnpm --dir templates/app-starter run test:integration exit 0
+  Test Files  1 passed (1)   Tests  15 passed (15)
+```
+
+The integration runs used the local Postgres 16 container (infra/docker-compose.yml, port 5545), with random passwords that existed only in the shell session, and the owner role for migrations.
+
+Not verified here: a real TLS connection to Neon. The local container does not use SSL. The first Neon connection with POSTGRES_SSL=require is the check that remains.

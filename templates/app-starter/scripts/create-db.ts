@@ -5,6 +5,7 @@
  * The only code that uses the Postgres superuser: local development and CI only. The
  * running app and the migration script never get these credentials.
  */
+import { pgSslOption } from '@lathe/application-foundation';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
@@ -17,6 +18,7 @@ export async function createDatabase(
   const connect = async (database: string) => {
     const client = new pg.Client({
       host: env.POSTGRES_HOST,
+      ...pgSslOption(env.POSTGRES_SSL),
       port: env.POSTGRES_PORT,
       database,
       user: env.POSTGRES_SUPERUSER,
@@ -73,6 +75,7 @@ export async function dropTestDatabase(source: EnvSource = process.env): Promise
   }
   const admin = new pg.Client({
     host: env.POSTGRES_HOST,
+    ...pgSslOption(env.POSTGRES_SSL),
     port: env.POSTGRES_PORT,
     database: env.POSTGRES_DB,
     user: env.POSTGRES_SUPERUSER,
