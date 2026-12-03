@@ -1,0 +1,133 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.meta {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.meta dt {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.hash {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.check {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--font-size-sm);
+  font-weight: var(--weight-medium);
+}
+
+.check[data-ok='true'] {
+  color: var(--status-success-text);
+}
+
+.check[data-ok='false'] {
+  color: var(--status-danger-text);
+}
+
+.banner {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-sm);
+}
+
+.banner[data-tone='ok'] {
+  background: var(--status-success-bg);
+  color: var(--status-success-text);
+}
+
+.banner[data-tone='bad'] {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+}
+
+.banner[data-tone='info'] {
+  background: var(--status-info-bg);
+  color: var(--status-info-text);
+}
+
+.fault {
+  margin: 0;
+  color: var(--status-danger-text);
+  font-weight: var(--weight-medium);
+}
+
+/* The demo label: always visible, text in a red tag so it is not carried by color alone. */
+.injected {
+  display: inline-flex;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--status-danger-text);
+  border-radius: var(--radius-pill);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+  font-size: var(--font-size-xs);
+  font-weight: var(--weight-semibold);
+  text-transform: none;
+}
+
+.key {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--space-4);
+}
+
+.keyItem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+.keyItem[data-status='failed'],
+.keyItem[data-status='error'] {
+  border-color: var(--status-danger-text);
+  background: var(--status-danger-bg);
+}
+
+.findings {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.problems {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}
+
+.files {
+  margin: 0;
+  padding-left: var(--space-5);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
