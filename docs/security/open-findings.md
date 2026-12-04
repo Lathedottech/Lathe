@@ -23,3 +23,26 @@ Owner: the person or agent role that can fix it. PR links are added when the fix
 - F-001 and F-005 come from the same default privileges. Fixing the grants in `roles.sql.in` closes both, but the app role may then need explicit grants for its real work. Test with the app before merge.
 - F-003 is listed from PR comments that are not in the repository. Re-read those comments before marking it closed or accepted.
 - F-007 is open because the search found no caps. A search does not prove there are none. Confirm in P11-09.
+
+## Final pass (P11-09)
+
+Freeze commit: \origin/main\ at \79e131\ (PR #66 merged). Secret scan: \gitleaks\ over all refs, 145 commits, no leaks, exit 0. The scan command is in \docs/security/checklist.md\.
+
+Status after this pass. A signs off. Each open item needs a PR (a fix) or an accepted-risk decision by A.
+
+| ID | Status now | Evidence | Disposition | Decision by |
+|---|---|---|---|---|
+| F-001 | Open | \
+eon-roles.sql\ and \oles.sql.in\ give the app role SELECT on all tables by default, including \sessions\ and \ccounts\ | Fix the grants before the judges' review, or accept the risk in writing | A |
+| F-002 | Open | \ipAddressHeaders\ default is \x-forwarded-for\ in \uth.ts\ (still on main) | Fix: default to none or to the platform header on Vercel | A (accept or fix) |
+| F-003 | Not verified | From PR comments that are not in the repo. Not re-checked in this pass | Re-read the PR comments, then fix or accept | A |
+| F-004 | Open | \	tlSeconds\ has no upper bound in \orgs.ts\ (still on main) | Fix: cap the TTL | A (accept or fix) |
+| F-005 | Open | Default privileges grant DELETE on all tables, including \organizations\ | Fix with F-001 | A |
+| F-006 | Open, decision | \	elemetry.us-east-1.kiro.dev\ in \egress-proxy.ts\ | Accept as a documented risk (Kiro needs it), or remove | A |
+| F-007 | Not verified | No size caps found by search. A search does not prove the caps are missing | Confirm in code, or add caps | A |
+| F-008 | Closed | \gitleaks\, all refs, 145 commits, no leaks (this pass) | Re-run on the final freeze commit before the submission | B |
+| F-009 | Open, decision | ADR 0004 and 0006 need a \security\ review | Schedule the review, or record that the MVP accepts the ADRs as they are | A |
+| F-010 | Open, decision | Kiro terms of use not confirmed | A confirms, or records the restriction (no unattended runs) | A |
+| F-011 | Closed | Role check on Neon, both databases: \lathe_app\ not a superuser, no \BYPASSRLS\, owns no tables. Local run in P11-03 report | A confirms | A |
+
+Accepted-risk decisions needed from A before submission: F-001 and F-005 (if not fixed), F-002, F-004, F-006, F-010. Record each with the reason in \SECURITY.md\ under "Accepted risks for the Kiroween MVP".
