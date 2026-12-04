@@ -12,10 +12,13 @@
 </div>
 
 > [!NOTE]
-> **Pre-alpha. Built for Kiroween 2026, Skeleton Crew category.**
-> Partial today: the pnpm/TypeScript monorepo scaffold and the architecture decision records.
-> Proposed: Factory Engine, Kiro runtime adapter, verification harness, Workspace UI, GitHub delivery, and both reference apps.
-> Status per task lives in [TASKLIST.md](TASKLIST.md#status). Nothing below is described as working unless a task report says so.
+> **MVP, built for Kiroween 2026, Skeleton Crew category.**
+> On `main`, with tests: the Skeleton (`packages/application-foundation`: auth, organizations, RBAC, tenant isolation with Postgres RLS, audit) and `templates/app-starter`; two apps built from it, Support Desk and Team Operations; the verification harness (protected paths, static, tests, plus tenant-isolation and RBAC suites tested on fixtures); the Kiro ACP adapter and Docker sandbox; the Engine plan and build steps and run API; the Workspace and landing page.
+> In review: the verify step, bounded repair loop and labeled fault injection ([#45](https://github.com/Lathedottech/Lathe/pull/45)), and the Engine composition root with GitHub draft-PR delivery ([#53](https://github.com/Lathedottech/Lathe/pull/53)).
+> Real Kiro run `598af208` (local demo build, branch `demo/p5-07-run`): plan approved by a second person, builder wrote the Knowledge Base module, Lathe injected a labeled tenant-filter fault, independent verification caught it, Kiro repaired from the evidence, and a fresh verification passed. The run waits for human delivery approval; no draft PR was opened (no GitHub token set). Evidence: [docs/demo/run-598af208](docs/demo/run-598af208/README.md). The HTTP tenant-isolation, RBAC, property and security gates are **Deferred** in live runs ([ADR 0008](docs/adr/0008-mvp-verification-gates.md)) and never reported as passed.
+> Status per task lives in [TASKLIST.md](TASKLIST.md#status).
+
+> **Judges: start with the [Judge guide](docs/judge-guide.md)** (live apps, demo logins, the real run's evidence, status).
 
 ## What Lathe is
 

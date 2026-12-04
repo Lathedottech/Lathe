@@ -65,6 +65,16 @@ Only tasks that have started are listed. **Every task not listed is Not started.
 
 Not started: P0-09, P5-06, P5-07, P6-03, P6-04, P6-05, P7-03, P7-04, P9-03 to P9-08, P10-01 to P10-04, and Team C tasks P11-01 to P11-12 (P10-01 to P10-03 are delivered through P11-03, P11-04, P11-06, P11-08 and P11-09).
 
+### Update 2026-12-04 (submission day)
+
+Recorded by the coordinator for `documentation`. Rows above are from Nov 28; this section supersedes them where they differ.
+
+- **Merged to `main` since Nov 28:** #20, #22 (P2-03 gates), #32, #33, #36, #48, #51, #54 (P6-05 Support Desk UI), #55 (P7-04 Team Operations UI), #56, #57 (P3-05 read routes), #58 (P9-04), #59 (P9-05 live run screen), #66 (P9-01 landing). Several earlier PRs (#43, #44, #46, #47, #49, #50, #60) were merged into stacked branches and reach `main` only through #45 and #53.
+- **P5-07 real end-to-end run: Reported.** Run `598af208` on the local demo build (branch `demo/p5-07-run`) went plan, approval, build, labeled fault, failed verification (type errors), repair, failed verification (KB Tenant-Scope Regression caught the fault), repair, passed verification, `AWAITING_APPROVAL`. Evidence: `docs/demo/run-598af208/`. Not done: delivery approval and draft PR (no GitHub token).
+- **In review:** #45 (P5-04 repair loop), #53 (P5-08 composition root; security findings M1 fix before merge, M2 and M3 accepted MVP risks with follow-ups), #63, #67 (P11-03), #68 and #71 (P11-04, P11-09), #69 (P11-07), #70 (P9-01 follow-up).
+- **Deployed (P11-06, in review in #67):** Support Desk and Team Operations on Vercel with Neon; landing page on Vercel. The Factory Engine is not hosted (product non-goal).
+- **Deferred by [ADR 0008](docs/adr/0008-mvp-verification-gates.md):** live tenant-isolation, RBAC, property and security gates (need the app launcher, P2-08).
+- **Not started:** P0-09, P6-03, P6-04, P7-03, Lathe-generated Team Operations module.
 ### Next dependency-ready tasks
 
 - Merge the stacks in order: #20; #33; #22; then #36 → #41 and #42 → #43 → #44 → #45, #46, #47.

@@ -1,0 +1,267 @@
+[
+  {
+    "schemaVersion": 1,
+    "app": "support-desk",
+    "commit": "8092da925e7c1f4b544864beabea30749cc6529d",
+    "harnessSha256": "b7f681d391b4a14234e5d72d3b8e0f509a0ed084a4928ad955a06450c1eaa0e0",
+    "policySha256": "102336fa19c6d3c2407d5e5bf6bd35c03513b3324068d9b1425af2ac8ef6638f",
+    "resultHash": "30ea7ba06380aaf3e9d936eda76e524e9ed0c1c89dff988f56f8111029ef0231",
+    "startedAt": "2026-12-04T10:38:21.480Z",
+    "finishedAt": "2026-12-04T10:38:21.541Z",
+    "overall": "failed",
+    "gates": [
+      {
+        "gate": "protected-paths",
+        "status": "passed",
+        "durationMs": 3,
+        "summary": "4 file(s) checked, no protected path touched",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "static",
+        "status": "failed",
+        "durationMs": 36787,
+        "summary": "2 of 3 command(s) failed",
+        "findings": [
+          {
+            "ruleId": "static.typecheck.ts18046",
+            "message": "TS18046 at line 75, column 27: 'result' is of type 'unknown'.",
+            "severity": "high",
+            "path": "apps/support-desk/src/kb/index.ts",
+            "line": 75
+          },
+          {
+            "ruleId": "static.typecheck.ts18046",
+            "message": "TS18046 at line 96, column 27: 'result' is of type 'unknown'.",
+            "severity": "high",
+            "path": "apps/support-desk/src/kb/index.ts",
+            "line": 96
+          },
+          {
+            "ruleId": "static.typecheck.ts18046",
+            "message": "TS18046 at line 115, column 27: 'result' is of type 'unknown'.",
+            "severity": "high",
+            "path": "apps/support-desk/src/kb/index.ts",
+            "line": 115
+          },
+          {
+            "ruleId": "static.typecheck.ts18046",
+            "message": "TS18046 at line 140, column 27: 'result' is of type 'unknown'.",
+            "severity": "high",
+            "path": "apps/support-desk/src/kb/index.ts",
+            "line": 140
+          },
+          {
+            "ruleId": "static.typecheck",
+            "message": "typecheck exited with code 2:\n\n> @lathe/support-desk@0.0.0 typecheck /workspace/apps/support-desk\n> tsc -p tsconfig.json\n\nsrc/kb/index.ts(75,27): error TS18046: 'result' is of type 'unknown'.\nsrc/kb/index.ts(96,27): error TS18046: 'result' is of type 'unknown'.\nsrc/kb/index.ts(115,27): error TS18046: 'result' is of type 'unknown'.\nsrc/kb/index.ts(140,27): error TS18046: 'result' is of type 'unknown'.\n ELIFECYCLE  Command failed with exit code 2.\n",
+            "severity": "high"
+          },
+          {
+            "ruleId": "static.build",
+            "message": "build exited with code 1:\n\n> @lathe/support-desk@0.0.0 build /workspace/apps/support-desk\n> next build --webpack\n\n▲ Next.js 16.4.6 (webpack)\n✓ Running next.config.ts took 103ms\n⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache\nAttention: Next.js now collects completely anonymous telemetry regarding usage.\nThis information is used to shape Next.js' roadmap and prioritize features.\nYou can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:\nhttps://nextjs.org/telemetry\n\n\n  Creating an optimized production build ...\n✓ Compiled successfully in 12.5s\n  Running TypeScript ...\nsrc/kb/index.ts(75,27): error TS18046: 'result' is of type 'unknown'.\nsrc/kb/index.ts(96,27): error TS18046: 'result' is of type 'unknown'.\nsrc/kb/index.ts(115,27): error TS18046: 'result' is of type 'unknown'.\nsrc/kb/index.ts(140,27): error TS18046: 'result' is of type 'unknown'.\nFailed to type check.\n\n ELIFECYCLE  Command failed with exit code 1.\n",
+            "severity": "high"
+          }
+        ],
+        "artifacts": []
+      },
+      {
+        "gate": "tests",
+        "status": "not_run",
+        "durationMs": 0,
+        "summary": "not run: an earlier gate did not pass",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "tenant-isolation",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the HTTP tenant-isolation suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "rbac",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the RBAC matrix suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "properties",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the property suite is in review (PR #49) and needs the app launcher (P2-08) for live runs",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "security",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the security gate is in review (PR #49) and pnpm audit needs network, which the verifier does not have",
+        "findings": [],
+        "artifacts": []
+      }
+    ],
+    "faultInjection": {
+      "name": "drop-tenant-filter",
+      "label": "injected by Lathe"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "app": "support-desk",
+    "commit": "8092da925e7c1f4b544864beabea30749cc6529d",
+    "harnessSha256": "b7f681d391b4a14234e5d72d3b8e0f509a0ed084a4928ad955a06450c1eaa0e0",
+    "policySha256": "102336fa19c6d3c2407d5e5bf6bd35c03513b3324068d9b1425af2ac8ef6638f",
+    "resultHash": "505ec67a504cdf4d053dc30ba6f218290b676a46991701817b20d6ba2b730102",
+    "startedAt": "2026-12-04T10:40:48.852Z",
+    "finishedAt": "2026-12-04T10:40:48.956Z",
+    "overall": "failed",
+    "gates": [
+      {
+        "gate": "protected-paths",
+        "status": "passed",
+        "durationMs": 3,
+        "summary": "4 file(s) checked, no protected path touched",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "static",
+        "status": "passed",
+        "durationMs": 60898,
+        "summary": "typecheck, lint, build passed",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "tests",
+        "status": "failed",
+        "durationMs": 15195,
+        "summary": "1 finding(s) in the test run; baseline unavailable, used policy minTests; KB Tenant-Scope Regression: 1 finding(s)",
+        "findings": [
+          {
+            "ruleId": "tests.regression",
+            "message": "KB Tenant-Scope Regression failed: 1 of 11 check(s) failed\n- KB Tenant-Scope Regression (RLS off in the scratch database) listArticles: org a lists only org a articles, and org b only org b articles: AssertionError: listArticles as org a returned an org b article: expected [ …(2) ] to not include 'ad863c08-a9a5-418b-aa5b-869b1b88a498'",
+            "severity": "critical",
+            "path": "apps/support-desk/src/kb"
+          }
+        ],
+        "artifacts": []
+      },
+      {
+        "gate": "tenant-isolation",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the HTTP tenant-isolation suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "rbac",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the RBAC matrix suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "properties",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the property suite is in review (PR #49) and needs the app launcher (P2-08) for live runs",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "security",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the security gate is in review (PR #49) and pnpm audit needs network, which the verifier does not have",
+        "findings": [],
+        "artifacts": []
+      }
+    ],
+    "faultInjection": {
+      "name": "drop-tenant-filter",
+      "label": "injected by Lathe"
+    }
+  },
+  {
+    "schemaVersion": 1,
+    "app": "support-desk",
+    "commit": "8092da925e7c1f4b544864beabea30749cc6529d",
+    "harnessSha256": "b7f681d391b4a14234e5d72d3b8e0f509a0ed084a4928ad955a06450c1eaa0e0",
+    "policySha256": "102336fa19c6d3c2407d5e5bf6bd35c03513b3324068d9b1425af2ac8ef6638f",
+    "resultHash": "0de15c2be7e47d810c47ba307f7fdb40ccfe9a374c6f1c8266cead6cb592176a",
+    "startedAt": "2026-12-04T10:43:17.660Z",
+    "finishedAt": "2026-12-04T10:43:17.751Z",
+    "overall": "passed",
+    "gates": [
+      {
+        "gate": "protected-paths",
+        "status": "passed",
+        "durationMs": 3,
+        "summary": "4 file(s) checked, no protected path touched",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "static",
+        "status": "passed",
+        "durationMs": 79790,
+        "summary": "typecheck, lint, build passed",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "tests",
+        "status": "passed",
+        "durationMs": 16513,
+        "summary": "75 tests passed; baseline unavailable, used policy minTests; KB Tenant-Scope Regression: 11 check(s) passed",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "tenant-isolation",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the HTTP tenant-isolation suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "rbac",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the RBAC matrix suite is built and tested on fixtures, but live runs need the app launcher (P2-08), which is not built",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "properties",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the property suite is in review (PR #49) and needs the app launcher (P2-08) for live runs",
+        "findings": [],
+        "artifacts": []
+      },
+      {
+        "gate": "security",
+        "status": "deferred",
+        "durationMs": 0,
+        "summary": "Deferred: the security gate is in review (PR #49) and pnpm audit needs network, which the verifier does not have",
+        "findings": [],
+        "artifacts": []
+      }
+    ],
+    "faultInjection": {
+      "name": "drop-tenant-filter",
+      "label": "injected by Lathe"
+    }
+  }
+]
