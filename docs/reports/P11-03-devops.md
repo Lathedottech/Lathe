@@ -117,3 +117,49 @@ pnpm --dir templates/app-starter run test:integration exit 0
 The integration runs used the local Postgres 16 container (infra/docker-compose.yml, port 5545), with random passwords that existed only in the shell session, and the owner role for migrations.
 
 Not verified here: a real TLS connection to Neon. The local container does not use SSL. The first Neon connection with POSTGRES_SSL=require is the check that remains.
+
+## Addendum 2: deploy to Neon and Vercel
+
+Status: the two apps are deployed and verified. The Vercel and Neon setup is recorded below, with the real outputs. Secrets are not in this report.
+
+### Neon
+
+Commands and outputs (real):
+
+- Roles: 
+eon-roles.sql run through the Neon SQL Editor. Role creation and the grants ran without errors after GRANT lathe_owner TO neondb_owner;, which was needed for ALTER SCHEMA public OWNER.
+- Role check, support_desk and 	eam_operations: lathe_app has olsuper = f and olbypassrls = f; tables owned by lathe_app = 0.
+- Migrate, support_desk: migrations applied: 0001_initial.sql, 0002_tenancy_rls.sql, 0003_auth.sql, 0004_orgs.sql, 0005_scopes.sql, support-desk_0001_tickets.sql, support-desk_0002_sla.sql.
+- Seed, support_desk: seeded 2 orgs and 8 principals.
+- Migrate, 	eam_operations: migrations applied: 0001_initial.sql, 0002_tenancy_rls.sql, 0003_auth.sql, 0004_orgs.sql, 0005_scopes.sql, team-operations_0001_teams.sql.
+- Seed, 	eam_operations: seeded 2 orgs and 12 principals.
+- RLS on tenant tables (query in the SQL Editor): zero rows in both databases.
+
+### Vercel
+
+- Projects created with the CLI (Vercel CLI 68.6.0), in the team hammabgs-projects: lathe-demo-support-desk, lathe-demo-team-operations, lathe-demo-workspace. The existing project lms-client-main was not changed.
+- No Git repository is connected to any of the three projects. The Vercel GitHub integration was not installed.
+- Build command pnpm run build and install command cd ../.. && pnpm install --frozen-lockfile set on the two app projects.
+- Production URLs: https://lathe-demo-support-desk.vercel.app and https://lathe-demo-team-operations.vercel.app.
+- Environment variables (Production only): the names in infra/deploy/.env.example, with POSTGRES_SSL=require and the app role only. LATHE_APP_BASE_URL set to each app's URL after the first deploy.
+
+Problems found during the deploy, and how they were fixed:
+- Running \ercel --prod\ from the repository root deployed lathe-demo-workspace first, because the root was linked to that project. Fixed by relinking the root to the target project before each deploy.
+- \ETIMEDOUT\ to \ .0.21.56:5432\ with the first \POSTGRES_HOST\ value. Fixed by re-entering \POSTGRES_HOST\ as the plain host name.
+- \missing or invalid environment variables: POSTGRES_PORT\. Fixed by removing and re-adding \POSTGRES_PORT=5432\ for Production.
+- \.gitignore\: the CLI's \.vercel\ folder is now ignored. Only that line was added. An earlier \.env*\ addition was removed, because the committed file already ignores \.env.*\ and makes an exception for \.env.example\.
+
+### Checks on the live URLs
+
+- Smoke check (\	ests/e2e/deploy-smoke/smoke.mjs\), \support-desk\ after the fixes: \PASS auth get-session (HTTP 200)\, \PASS /v1/me refuses (HTTP 401)\, \PASS unknown route (HTTP 404)\.
+- Smoke check, \	eam-operations\: \PASS\ for the same six checks; output: \ll smoke checks passed\.
+- Sign-in with the seeded owner accounts (\owner@<app>-org-a.test\): works on both sites, confirmed in the browser.
+- Cross-tenant check (P11-07, \	ests/e2e/deployed/cross-tenant.ts\): all checks pass on both live URLs. See \P11-07-verification.md\.
+
+### Open items
+
+- **F-001 and F-005** (\docs/security/open-findings.md\): the app role can read \sessions\ and \ccounts\, and can delete \organizations\, through the default privileges in \
+eon-roles.sql\. Not fixed yet. A has to accept the risk or we fix the grants.
+- **\lathe-demo-workspace\** is live. It shows the full Workspace app, not only the landing page, and its app pages need the Engine, which is not deployed. Kept for now, per the team's decision. The plan allows only the landing page to be public.
+- **Production URLs for the demo** are the only public entry points. No preview deployments.
+- Status of P11-03 in the tasklist: **Reported**, pending A's review. It is not Done until A approves.
