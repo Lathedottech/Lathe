@@ -14,6 +14,7 @@ import type { SpecDocument } from '../domain/spec.js';
 import { redactString, sha256Hex, type EvidenceLog } from '../evidence/index.js';
 import type { EngineCapability } from '../orchestrator/capability.js';
 import { RunStateError, transitionRun, type RunStore } from '../orchestrator/index.js';
+import { FaultInjectionError } from './fault.js';
 import { checkCumulativeContent } from './patch-content.js';
 import { deliverablePathViolation, type DeliverableRule } from './protected-paths.js';
 import { planApprovalSubject, type SpecSource } from './plan.js';
@@ -24,7 +25,7 @@ export interface PlanSource {
 }
 /** Checks a human approval against the current content hash (P3-03). */
 export interface PlanApprovalChecker {
-  check(subject: string, currentContent: unknown): ApprovalCheck;
+  check(subject: string, currentContent: unknown): ApprovalCheck | Promise<ApprovalCheck>;
 }
 /** Stores the verified-to-be-clean combined patch for the verify step (P5-03). */
 export interface PatchStore {
@@ -51,7 +52,13 @@ export interface BuildSandboxProvider {
  * here. When present it may replace a task's patch before the protected-path check.
  */
 export interface BuildFaultInjector {
-  afterTask(context: { runId: string; taskKey: string; patch: Patch }): Promise<Patch>;
+  afterTask(context: {
+    runId: string;
+    taskKey: string;
+    patch: Patch;
+    /** True for the last task: its patch is the cumulative one that goes to verification. */
+    final: boolean;
+  }): Promise<Patch>;
 }
 
 export interface BuildSandboxConfig {
@@ -445,7 +452,7 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       `Build step needs PLANNED, run is ${current.state}`,
     );
   const plan = await deps.plans.get(runId);
-  const approval = deps.approvals.check(planApprovalSubject(runId), plan);
+  const approval = await deps.approvals.check(planApprovalSubject(runId), plan);
   if (!approval.ok) {
     const reason: BuildRefusalReason =
       approval.reason === 'stale' ? 'plan_stale' : 'plan_not_approved';
@@ -466,6 +473,7 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
   };
 
   let cumulative: Patch | undefined;
+  let agentCumulative: Patch | undefined;
   for (const key of order) {
     const task = plan.tasks.find((t) => t.key === key);
     if (!task) throw new RunStateError('invalid_run_state', 'Stored plan is inconsistent');
@@ -478,9 +486,44 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       });
       return fail(result.reason, key);
     }
-    let patch = result.patch;
-    if (deps.faultInjector)
-      patch = await deps.faultInjector.afterTask({ runId, taskKey: key, patch });
+    const agentPatch = result.patch;
+    // Content check on the agent's own cumulative patch, before any injected fault.
+    const contentViolations = agentCumulative
+      ? checkCumulativeContent(agentCumulative.diff, agentPatch.diff, task.paths)
+      : [];
+    const agentKept = new Set(agentPatch.files);
+    const regressed =
+      sha256Hex(agentPatch.diff) !== agentPatch.sha256 ||
+      agentPatch.baseCommit !== deps.baseCommit ||
+      (agentCumulative?.files ?? []).some((f) => !agentKept.has(f)) ||
+      contentViolations === null ||
+      contentViolations.length > 0;
+    if (regressed) {
+      await deps.evidence.append(runId, 'build_task', {
+        taskKey: key,
+        outcome: 'build_patch_invalid',
+        detail: 'hash, base commit or cumulative patch content mismatch',
+        violations: (contentViolations ?? [])
+          .slice(0, MAX_VIOLATIONS_IN_EVIDENCE)
+          .map((v) => ({ path: redactString(v.path).slice(0, 300), rule: v.rule })),
+      });
+      return fail('build_patch_invalid', key);
+    }
+    let patch = agentPatch;
+    if (deps.faultInjector) {
+      try {
+        patch = await deps.faultInjector.afterTask({
+          runId,
+          taskKey: key,
+          patch,
+          final: key === order[order.length - 1],
+        });
+      } catch (error) {
+        if (!(error instanceof FaultInjectionError)) throw error;
+        await deps.evidence.append(runId, 'fault_error', { code: error.code });
+        return fail('build_patch_invalid', key);
+      }
+    }
 
     const check = checkPatchPaths(patch, spec);
     if (!check.ok) {
@@ -496,24 +539,11 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       return fail('protected_path', key);
     }
     const sha256 = sha256Hex(patch.diff);
-    const keptFiles = new Set(patch.files);
-    const contentViolations = cumulative
-      ? checkCumulativeContent(cumulative.diff, patch.diff, task.paths)
-      : [];
-    const regressed =
-      sha256 !== patch.sha256 ||
-      patch.baseCommit !== deps.baseCommit ||
-      (cumulative?.files ?? []).some((f) => !keptFiles.has(f)) ||
-      contentViolations === null ||
-      contentViolations.length > 0;
-    if (regressed) {
+    if (sha256 !== patch.sha256 || patch.baseCommit !== deps.baseCommit) {
       await deps.evidence.append(runId, 'build_task', {
         taskKey: key,
         outcome: 'build_patch_invalid',
-        detail: 'hash, base commit or cumulative patch content mismatch',
-        violations: (contentViolations ?? [])
-          .slice(0, MAX_VIOLATIONS_IN_EVIDENCE)
-          .map((v) => ({ path: redactString(v.path).slice(0, 300), rule: v.rule })),
+        detail: 'hash or base commit mismatch after fault stage',
       });
       return fail('build_patch_invalid', key);
     }
@@ -524,6 +554,7 @@ export async function runBuildStep(deps: BuildStepDeps, runId: string): Promise<
       files: patch.files.slice(0, 200),
     });
     cumulative = patch;
+    agentCumulative = agentPatch;
   }
   if (!cumulative) throw new RunStateError('invalid_run_state', 'Stored plan has no tasks');
   await deps.patches.save(runId, cumulative);

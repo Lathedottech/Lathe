@@ -9,3 +9,4 @@ export * from './tenant-contract.js';
 export * from './kiro-adapter.js';
 export * from './gates.js';
 export * from './api.js';
+export * from './repair-policy.js';

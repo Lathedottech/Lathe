@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@lathe/application-foundation": "workspace:*",
+    "@lathe/github-delivery": "workspace:*",
+    "@lathe/kiro-integration": "workspace:*",
     "@lathe/shared-contracts": "workspace:*",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",

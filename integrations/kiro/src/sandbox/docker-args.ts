@@ -6,6 +6,8 @@ import { PROXY_URL } from './egress-proxy.js';
 export const SANDBOX_USER = '10001:10001';
 /** HOME inside the sandbox. A tmpfs for agents; the session volume mounts below it. */
 export const SANDBOX_HOME = '/home/agent';
+/** Where Kiro keeps its login (the kiro-session volume mounts below it). Fixed, not a secret. */
+export const KIRO_DATA_HOME = '/home/agent/.kiro/data';
 
 /** Env names that may appear in `docker run -e`. Anything else is a defect. */
 export const ALLOWED_ENV_NAMES: readonly string[] = [
@@ -16,6 +18,7 @@ export const ALLOWED_ENV_NAMES: readonly string[] = [
   'https_proxy',
   'http_proxy',
   'KIRO_API_KEY',
+  'XDG_DATA_HOME',
 ];
 
 export interface SandboxRunContext {
@@ -115,6 +118,7 @@ export function buildSandboxRunArgs(specInput: unknown, ctx: SandboxRunContext):
   const env: string[] = [
     `HOME=${isAgent ? SANDBOX_HOME : '/tmp'}`,
     'LATHE_SANDBOX=1',
+    ...(isAgent ? [`XDG_DATA_HOME=${KIRO_DATA_HOME}`] : []),
     ...(needsProxy
       ? [
           `HTTPS_PROXY=${PROXY_URL}`,

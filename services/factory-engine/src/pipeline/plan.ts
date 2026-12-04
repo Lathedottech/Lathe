@@ -1,6 +1,7 @@
 import type {
   KiroAdapter,
   KiroEvent,
+  SandboxCreateInput,
   SandboxHandle,
   SessionRequest,
 } from '@lathe/shared-contracts';
@@ -25,7 +26,8 @@ export interface PlanApprovalRequests {
 }
 /** Creates the agent sandbox for one planner session. The step destroys it. */
 export interface PlannerSandboxProvider {
-  create(runId: string): Promise<SandboxHandle>;
+  /** input.targetApp names the app whose tree the planner reads (from the spec of the run). */
+  create(runId: string, input: Pick<SandboxCreateInput, 'targetApp'>): Promise<SandboxHandle>;
 }
 
 export interface PlanStepDeps {
@@ -127,12 +129,17 @@ type Attempt =
       readonly detail: string;
     };
 
-async function runSession(deps: PlanStepDeps, runId: string, prompt: string): Promise<Attempt> {
+async function runSession(
+  deps: PlanStepDeps,
+  runId: string,
+  targetApp: SandboxCreateInput['targetApp'],
+  prompt: string,
+): Promise<Attempt> {
   let sandbox: SandboxHandle | undefined;
   let session: Awaited<ReturnType<KiroAdapter['start']>> | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    sandbox = await deps.sandboxes.create(runId);
+    sandbox = await deps.sandboxes.create(runId, { targetApp });
     const request: SessionRequest = {
       runId: runId as SessionRequest['runId'],
       agentProfile: 'planner',
@@ -240,7 +247,12 @@ export async function runPlanStep(deps: PlanStepDeps, runId: string): Promise<Pl
 
   let feedback: string | undefined;
   for (let attempt = 1; attempt <= PLAN_MAX_ATTEMPTS; attempt++) {
-    const result = await runSession(deps, runId, buildPlannerPrompt(spec, feedback));
+    const result = await runSession(
+      deps,
+      runId,
+      spec.targetApp,
+      buildPlannerPrompt(spec, feedback),
+    );
     if (result.kind === 'error') {
       await deps.evidence.append(runId, 'plan_attempt', {
         attempt,

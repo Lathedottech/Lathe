@@ -88,6 +88,12 @@ describe('buildSandboxRunArgs', () => {
     expect(pairs(a, '--network')).toEqual(['none']);
     expect(a.join(' ')).not.toContain('kiro');
     expect(pairs(a, '-e').some((e) => e.includes('PROXY') || e === 'KIRO_API_KEY')).toBe(false);
+    expect(a.join(' ')).not.toContain('XDG_DATA_HOME');
+  });
+  it('sets the fixed Kiro data path for agents only', () => {
+    const a = buildSandboxRunArgs(agentSpec, ctx);
+    expect(a).toContain('XDG_DATA_HOME=/home/agent/.kiro/data');
+    expect(a[a.indexOf('XDG_DATA_HOME=/home/agent/.kiro/data') - 1]).toBe('-e');
   });
 
   it('uses network none for an agent with an empty allow-list', () => {
