@@ -1,9 +1,9 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import pg from 'pg';
 import { z } from 'zod';
-import type { Finding } from '@lathe/shared-contracts';
+import { RepoRelativePath, type Finding } from '@lathe/shared-contracts';
 import type { CommandRunner } from './process.js';
 import { tail } from './process.js';
 
@@ -143,21 +143,34 @@ export interface RegressionOutcome {
   readonly note: string;
 }
 
-const finding = (message: string): Finding => ({
+const finding = (message: string, path: string): Finding => ({
   ruleId: REGRESSION_RULE,
   severity: 'critical',
   message: message.slice(0, 2_000),
+  path,
 });
+
+/** Repo-relative module folder of a step, `apps/<app>/<when>`, or null when it is not a valid path. */
+export function moduleFolder(app: string, when: string): string | null {
+  const joined = posix.normalize(posix.join('apps', app, when)).replace(/\/+$/, '');
+  const parsed = RepoRelativePath.safeParse(joined);
+  return parsed.success ? parsed.data : null;
+}
 
 /** Runs one regression step. Any problem that prevents a real result is an error, never a pass. */
 export async function runRegression(
   step: RegressionStep,
+  app: string,
   appDir: string,
   timeoutMs: number,
   run: CommandRunner,
   reportDir: string,
   databaseUrl: string | undefined = process.env['DATABASE_URL'],
 ): Promise<RegressionOutcome> {
+  const folder = moduleFolder(app, step.when);
+  if (folder === null)
+    return { error: `${step.name}: invalid module folder`, findings: [], note: '' };
+  const find = (m: string): Finding => finding(m, folder);
   if (databaseUrl === undefined || databaseUrl === '')
     return { error: `${step.name}: no database for the regression step`, findings: [], note: '' };
   let env: Record<string, string>;
@@ -182,7 +195,7 @@ export async function runRegression(
     return { error: `${step.name} could not start: ${r.spawnError}`, findings: [], note: '' };
   if (r.timedOut)
     return {
-      findings: [finding(`${step.name} timed out after ${timeoutMs} ms`)],
+      findings: [find(`${step.name} timed out after ${timeoutMs} ms`)],
       note: 'timed out',
     };
   let report: z.infer<typeof Report> | null = null;
@@ -195,7 +208,7 @@ export async function runRegression(
   if (report === null)
     return {
       findings: [
-        finding(
+        find(
           `${step.name}: no readable report (exit code ${String(r.exitCode)}):\n${tail(r.output, 1_200)}`,
         ),
       ],
@@ -211,22 +224,22 @@ export async function runRegression(
       return `- ${a.fullName}: ${first}`;
     });
     findings.push(
-      finding(
+      find(
         `${step.name} failed: ${Math.max(report.numFailedTests, failed.length)} of ${report.numTotalTests} check(s) failed\n${lines.join('\n')}`,
       ),
     );
   }
   if (report.numTotalTests < step.minTests)
     findings.push(
-      finding(
+      find(
         `${step.name}: ${report.numTotalTests} check(s) ran, below the floor of ${step.minTests}`,
       ),
     );
   const skipped = report.numPendingTests + report.numTodoTests;
-  if (skipped > 0) findings.push(finding(`${step.name}: ${skipped} check(s) skipped or todo`));
+  if (skipped > 0) findings.push(find(`${step.name}: ${skipped} check(s) skipped or todo`));
   if (r.exitCode !== 0 && findings.length === 0)
     findings.push(
-      finding(`${step.name}: exited with code ${String(r.exitCode)}:\n${tail(r.output, 1_200)}`),
+      find(`${step.name}: exited with code ${String(r.exitCode)}:\n${tail(r.output, 1_200)}`),
     );
   return {
     findings,

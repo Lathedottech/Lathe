@@ -283,7 +283,7 @@ export function testsGate(policyFile: string, run: CommandRunner = runCommand): 
         let regressionNote = '';
         const step = policy.regression?.[ctx.app];
         if (step !== undefined && existsSync(join(app.dir, step.when))) {
-          const reg = await runRegression(step, app.dir, policy.timeoutMs, run, reportDir);
+          const reg = await runRegression(step, ctx.app, app.dir, policy.timeoutMs, run, reportDir);
           if (reg.error !== undefined) return result('error', reg.error, []);
           findings.push(...reg.findings);
           regressionNote = `; ${step.name}: ${reg.note}`;

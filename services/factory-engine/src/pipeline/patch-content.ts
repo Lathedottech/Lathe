@@ -147,6 +147,18 @@ export function checkCumulativeContent(
  */
 export type FailureLocations = ReadonlyMap<string, 'whole' | readonly number[]>;
 
+/** Folder form of a failure path: trailing '/' stripped; null under 3 segments or with '', '.', '..' segments. */
+function folderOf(path: string): string | null {
+  const p = path.replace(/\/+$/, '');
+  const segs = p.split('/');
+  if (segs.length < 3 || segs.some((s) => s === '' || s === '.' || s === '..')) return null;
+  return p;
+}
+
+function isUnderFolder(file: string, folder: string): boolean {
+  return file.startsWith(folder + '/');
+}
+
 /**
  * Repair-patch content check (P5-04). Same as checkCumulativeContent with no
  * listed paths, except for files the failure names (exact normalized path):
@@ -156,6 +168,9 @@ export type FailureLocations = ReadonlyMap<string, 'whole' | readonly number[]>;
  *  - named without a line: the whole file is treated as named, so its earlier
  *    hunks may change (the gate gave no finer location);
  *  - every other file: section byte-identical.
+ *  - folder path (a 'whole' key that is not a file of the previous diff, has at
+ *    least 3 segments and is a segment-wise prefix of an earlier file): every file
+ *    under it is treated as named without a line.
  * A file missing from the new patch is allowed only if all its earlier hunks are exempt.
  */
 export function checkRepairContent(
@@ -167,9 +182,16 @@ export function checkRepairContent(
   const next = splitSections(nextDiff);
   if (prev === null || next === null) return null;
   const violations: ContentViolation[] = [];
+  const folders: string[] = [];
+  for (const [k, v] of failures) {
+    if (v !== 'whole' || prev.has(k)) continue;
+    const f = folderOf(k);
+    if (f !== null && [...prev.keys()].some((p) => isUnderFolder(p, f))) folders.push(f);
+  }
   for (const [path, before] of prev) {
     const after = next.get(path);
-    const named = failures.get(path);
+    const named: 'whole' | readonly number[] | undefined =
+      failures.get(path) ?? (folders.some((f) => isUnderFolder(path, f)) ? 'whole' : undefined);
     if (named === undefined) {
       if (!after) violations.push({ path, rule: 'dropped_file' });
       else if (after.raw !== before.raw) violations.push({ path, rule: 'changed_unlisted_file' });

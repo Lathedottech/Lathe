@@ -130,7 +130,11 @@ function normalizeReportedPath(p: string): string | null {
   const n = posix.normalize(p.replaceAll('\\', '/'));
   return n === '' || n === '.' || n.startsWith('/') || n === '..' || n.startsWith('../') ? null : n;
 }
-/** File locations from the structured path/line of failing findings only. Never from message text. */
+/**
+ * File locations from the structured path/line of failing findings only. Never from message text.
+ * A folder path (a finding with a path and no line) is a 'whole' entry; checkRepairContent
+ * decides folder or file from the previous diff.
+ */
 export function failureLocations(gates: readonly FailingGate[]): FailureLocations {
   const out = new Map<string, 'whole' | number[]>();
   for (const f of gates.flatMap((g) => g.findings)) {

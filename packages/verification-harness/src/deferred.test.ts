@@ -77,10 +77,10 @@ describe('C3 v1.4 deferred status', () => {
     ).toBe(true);
   });
   it('a deferred gate never makes a failed run pass', () => {
-    const failed = {
+    const failed: Partial<GateResult> = {
       status: 'failed',
       findings: [{ ruleId: 'tests.regression', message: 'x', severity: 'critical' }],
-    } as const;
+    };
     const notRun = { status: 'not_run', durationMs: 0 } as const;
     expect(
       VerificationReport.safeParse(
@@ -110,6 +110,7 @@ describe('regression step', () => {
   it('is an error, never a pass, without a database', async () => {
     const r = await runRegression(
       { name: 'KB Tenant-Scope Regression', when: 'src/kb', args: ['exec', 'vitest'], minTests: 1 },
+      'support-desk',
       tmpdir(),
       1000,
       () => Promise.reject(new Error('must not run')),
