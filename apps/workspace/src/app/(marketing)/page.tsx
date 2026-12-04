@@ -21,6 +21,7 @@ import {
   NAV,
   NAV_ACTIONS,
   SOCIAL,
+  SOLUTIONS,
   WORKFLOW,
   type Claim,
 } from './content';
@@ -58,9 +59,24 @@ export default function LandingPage() {
 
         <main id="main" className={styles.main}>
           <Hero {...HERO} />
-
           <StepsRow id="how-it-works" title={WORKFLOW.title} steps={WORKFLOW.steps} />
-
+          <InfoPanel
+            id="solutions"
+            icon="briefcase"
+            title={SOLUTIONS.title}
+            subtitle={SOLUTIONS.subtitle}
+          >
+            <div className={styles.grid}>
+              {SOLUTIONS.apps.map((app) => (
+                <Card key={app.id} icon={app.icon} title={app.name}>
+                  <p>{app.text}</p>
+                  <ButtonLink href={app.href} variant="outline">
+                    Try it
+                  </ButtonLink>
+                </Card>
+              ))}
+            </div>
+          </InfoPanel>{' '}
           <InfoPanel
             id="kiroween"
             icon="ghost"
@@ -74,7 +90,6 @@ export default function LandingPage() {
               ))}
             </div>
           </InfoPanel>
-
           <InfoPanel
             id="kiro"
             accent="violet"
@@ -98,7 +113,6 @@ export default function LandingPage() {
               ))}
             </ul>
           </InfoPanel>
-
           <section className={`${styles.final} ${styles.reveal}`} aria-labelledby="final-title">
             <div className={styles.finalText}>
               <h2 id="final-title" className={styles.sectionTitle}>

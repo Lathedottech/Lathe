@@ -41,6 +41,23 @@ const config: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    // Public landing deployment only: signed-in pages send visitors to / (no Engine is hosted).
+    if (process.env['LATHE_LANDING_ONLY'] !== '1') return [];
+    const home = { destination: '/', permanent: false } as const;
+    return [
+      { source: '/sign-in', ...home },
+      { source: '/overview', ...home },
+      { source: '/projects/:path*', ...home },
+      { source: '/runs/:path*', ...home },
+      { source: '/specifications/:path*', ...home },
+      { source: '/deliveries/:path*', ...home },
+      { source: '/verification/:path*', ...home },
+      { source: '/agents/:path*', ...home },
+      { source: '/settings/:path*', ...home },
+      { source: '/invite/:path*', ...home },
+    ];
+  },
   async rewrites() {
     if (engine === null) return [];
     const origin = engine.origin;
