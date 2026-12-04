@@ -55,7 +55,7 @@ export function evidenceUrl(evidence: string): string {
   return `${REPO_URL}/${isDir ? 'tree' : 'blob'}/main/${evidence}`;
 }
 
-export const GET_STARTED_URL = '/sign-in';
+export const GET_STARTED_URL = `${REPO_URL}#quickstart`;
 
 export const BRAND = {
   name: 'Lathe',
@@ -174,7 +174,7 @@ export const FINAL_CTA = {
 /** Top navigation. Each target is a section of this page or a file in the repository. */
 export const NAV = [
   { href: '#how-it-works', label: 'Product' },
-  { href: '#kiroween', label: 'Solutions' },
+  { href: '#solutions', label: 'Solutions' },
   { href: '#kiro', label: 'Platform' },
   { href: `${REPO_URL}/blob/main/README.md`, label: 'Docs' },
   // No blog exists yet. Points at the repository until one does.
@@ -228,3 +228,26 @@ export const ALL_CLAIMS: readonly Pick<Claim, 'id' | 'status' | 'evidence'>[] = 
   ...KIROWEEN.cards,
   BUILT_WITH_KIRO,
 ];
+
+/** Solutions section: the two demo apps on the shared Skeleton. Each has its own deployed URL. */
+export const SOLUTIONS = {
+  title: 'Solutions',
+  subtitle:
+    'Two apps built on one shared foundation: sign-in, organizations, roles and tenant isolation.',
+  apps: [
+    {
+      id: 'support-desk',
+      name: 'Support Desk',
+      icon: 'file-text' as IconName,
+      text: 'A ticket desk. Requesters open tickets, agents triage them, and each organization sees only its own data.',
+      href: 'https://lathe-demo-support-desk.vercel.app',
+    },
+    {
+      id: 'team-operations',
+      name: 'Team Operations',
+      icon: 'users' as IconName,
+      text: 'Teams, projects and tasks with scopes. Each organization sees only its own teams and projects.',
+      href: 'https://lathe-demo-team-operations.vercel.app',
+    },
+  ],
+} as const;

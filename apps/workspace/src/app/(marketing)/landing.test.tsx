@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALL_CLAIMS, HERO, REPO_URL } from './content';
+import { ALL_CLAIMS, HERO, REPO_URL, SOLUTIONS } from './content';
 import LandingPage from './page';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -115,6 +115,7 @@ describe('links', () => {
           h.startsWith('#') ||
           h === '/' ||
           h === '/sign-in' ||
+          SOLUTIONS.apps.some((app) => app.href === h) ||
           h === REPO_URL ||
           h.startsWith(`${REPO_URL}/`) ||
           h.startsWith(`${REPO_URL}#`)

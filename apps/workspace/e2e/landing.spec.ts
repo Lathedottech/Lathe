@@ -58,8 +58,8 @@ for (const vp of VIEWPORTS) {
           : page.getByRole('navigation', { name: 'Main' });
       if (vp.name === 'mobile') await page.locator('summary', { hasText: 'Menu' }).click();
       await nav.getByRole('link', { name: 'Solutions' }).click();
-      await expect(page).toHaveURL(/#kiroween$/);
-      await expect(page.locator('#kiroween')).toBeInViewport();
+      await expect(page).toHaveURL(/#solutions$/);
+      await expect(page.locator('#solutions')).toBeInViewport();
       expect(engine).toEqual([]);
     });
   });
