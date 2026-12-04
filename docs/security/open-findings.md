@@ -46,3 +46,17 @@ eon-roles.sql\ and \oles.sql.in\ give the app role SELECT on all tables by defa
 | F-011 | Closed | Role check on Neon, both databases: \lathe_app\ not a superuser, no \BYPASSRLS\, owns no tables. Local run in P11-03 report | A confirms | A |
 
 Accepted-risk decisions needed from A before submission: F-001 and F-005 (if not fixed), F-002, F-004, F-006, F-010. Record each with the reason in \SECURITY.md\ under "Accepted risks for the Kiroween MVP".
+
+## Decisions recorded (A, in writing)
+
+These decisions come from A's message to B. They are recorded here so the submission and the judge guide can cite them.
+
+1. **Public Workspace (D13).** The full Workspace app is live on Vercel. D13 allows the landing page only. Before the submission, the landing-only setting must be on for the workspace project: \LATHE_LANDING_ONLY=1\ (set in Vercel, Production), with the landing follow-up (#70) merged and the project redeployed.
+2. **Demo accounts on the live app URLs.** The seeded demo accounts can be reached on the live app URLs. This is accepted for the judges on the condition that the demo orgs hold no real data. The judge guide and the Devpost entry must say so in writing. Demo logins go only in the Devpost testing instructions, never in the repository.
+3. **Database grants (F-001 and F-005).** Accepted for the MVP, with a follow-up task. Follow-up task ID: to be assigned by A.
+
+Register status after these decisions:
+- F-001: Accepted (MVP), follow-up task to be assigned by A.
+- F-005: Accepted (MVP), follow-up task to be assigned by A.
+- F-002, F-004, F-006, F-010: still open, awaiting A.
+- Demo accounts on the live URLs: accepted with the condition above (new entry, see below).
