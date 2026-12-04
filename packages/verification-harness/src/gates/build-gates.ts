@@ -8,6 +8,7 @@ import type { Gate, GateContext, GateOutcome } from '../gate.js';
 import { checkFailsInSources, checkStaticIntegrity, checkTestIntegrity } from './integrity.js';
 import { runCommand, tail, type CommandRunner } from './process.js';
 import { RegressionStep, runRegression } from './regression.js';
+import { parseTscErrors } from './tsc-findings.js';
 
 /** `policies/static-tests.json`. Commands are constants; they never come from the agent. */
 export const StaticTestsPolicy = z.strictObject({
@@ -146,6 +147,7 @@ export function staticGate(policyFile: string, run: CommandRunner = runCommand):
       if ('error' in app) return result('error', app.error, []);
 
       const findings: Finding[] = [];
+      let failedCommands = 0;
       for (const step of policy.static) {
         const r = await run({
           cmd: 'pnpm',
@@ -155,22 +157,27 @@ export function staticGate(policyFile: string, run: CommandRunner = runCommand):
         });
         if (r.spawnError !== undefined)
           return result('error', `${step.name} could not start: ${r.spawnError}`.slice(0, 500), []);
+        if (r.timedOut || r.exitCode !== 0) failedCommands += 1;
         if (r.timedOut)
           findings.push(
             failure(BUILD_RULES.timeout, `${step.name} timed out after ${policy.timeoutMs} ms`),
           );
-        else if (r.exitCode !== 0)
+        else if (r.exitCode !== 0) {
+          // Located errors first: consumers read only the first findings of a gate.
+          if (step.name === 'typecheck')
+            findings.push(...parseTscErrors(r.output, `apps/${ctx.app}`));
           findings.push(
             failure(
               `static.${step.name}`,
               `${step.name} exited with code ${String(r.exitCode)}:\n${tail(r.output, OUTPUT_IN_FINDING)}`,
             ),
           );
+        }
       }
       return findings.length > 0
         ? result(
             'failed',
-            `${findings.length} of ${policy.static.length} command(s) failed`,
+            `${failedCommands} of ${policy.static.length} command(s) failed`,
             findings,
           )
         : result('passed', `${policy.static.map((s) => s.name).join(', ')} passed`, []);

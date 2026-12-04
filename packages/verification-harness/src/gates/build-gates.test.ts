@@ -149,6 +149,39 @@ describe('static and tests gates', () => {
         (await staticGate(POLICY_FILE, fake({ spawnError: 'ENOENT' }).run).run(ctx(CLEAN))).status,
       ).toBe('error');
     });
+    it('adds located findings for typecheck errors and keeps the summary finding', async () => {
+      const output = [
+        '> tsc --noEmit',
+        "src/kb/index.ts(42,27): error TS18046: 'result' is of type 'unknown'.",
+      ].join('\n');
+      const calls: string[] = [];
+      const run = async (spec: CommandSpec): Promise<CommandResult> => {
+        calls.push(spec.args.join(' '));
+        return spec.args.join(' ') === 'run typecheck'
+          ? { exitCode: 2, timedOut: false, output }
+          : { exitCode: 0, timedOut: false, output: '' };
+      };
+      const r = await staticGate(POLICY_FILE, run).run(ctx(CLEAN));
+      expect(r.status).toBe('failed');
+      expect(r.summary).toBe('1 of 3 command(s) failed');
+      expect(r.findings.map((x) => x.ruleId)).toEqual([
+        'static.typecheck.ts18046',
+        'static.typecheck',
+      ]);
+      expect(r.findings[0]).toMatchObject({ path: 'apps/support-desk/src/kb/index.ts', line: 42 });
+      expect(r.findings[1]?.path).toBeUndefined();
+      expect(r.findings[1]?.message).toContain('TS18046');
+      expect(calls).toEqual(['run typecheck', 'run lint', 'run build']);
+    });
+    it('does not parse lint output into located findings', async () => {
+      const run = async (spec: CommandSpec): Promise<CommandResult> => ({
+        exitCode: spec.args.join(' ') === 'run lint' ? 1 : 0,
+        timedOut: false,
+        output: 'src/a.ts(1,1): error TS2322: x',
+      });
+      const r = await staticGate(POLICY_FILE, run).run(ctx(CLEAN));
+      expect(r.findings.map((x) => x.ruleId)).toEqual(['static.lint']);
+    });
     it('fails on a suppression without running any command', async () => {
       const f = fake({});
       const r = await staticGate(POLICY_FILE, f.run).run(
