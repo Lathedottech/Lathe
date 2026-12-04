@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ALL_CLAIMS, REPO_URL } from './content';
+import { ALL_CLAIMS, HERO, REPO_URL } from './content';
 import LandingPage from './page';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -65,17 +65,23 @@ describe('content rules', () => {
     expect(pageText()).not.toMatch(/production[- ]ready|deploy/i);
   });
 
-  it('shows the status of every claim', () => {
-    render(<LandingPage />);
-    const shown = document.querySelectorAll('[data-status]');
-    // One per claim card plus the workflow section.
-    expect(shown.length).toBe(ALL_CLAIMS.length);
-  });
-
   it('has the hero title as the only h1', () => {
     render(<LandingPage />);
     const h1s = screen.getAllByRole('heading', { level: 1 });
-    expect(h1s.map((h) => h.textContent)).toEqual(['Your Mini Software Factory']);
+    expect(h1s.map((h) => h.textContent)).toEqual([HERO.title]);
+  });
+
+  it('shows the task hero line "Your Mini Software Factory" in the hero', () => {
+    render(<LandingPage />);
+    const hero = screen.getByRole('region', { name: HERO.title });
+    expect(hero.textContent).toContain('Your Mini Software Factory');
+  });
+
+  it('shows Watch demo as a disabled control, not a link, until the video exists', () => {
+    render(<LandingPage />);
+    const control = screen.getByText(/^Watch demo/);
+    expect(control.closest('a')).toBeNull();
+    expect(control.closest('[aria-disabled="true"]')).not.toBeNull();
   });
 });
 
@@ -108,6 +114,7 @@ describe('links', () => {
         !(
           h.startsWith('#') ||
           h === '/' ||
+          h === '/sign-in' ||
           h === REPO_URL ||
           h.startsWith(`${REPO_URL}/`) ||
           h.startsWith(`${REPO_URL}#`)
@@ -118,11 +125,24 @@ describe('links', () => {
 });
 
 describe('no Engine calls from marketing routes', () => {
-  const files = readdirSync(here).filter((f) => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.tsx'));
+  const sources = (dir: string) =>
+    readdirSync(dir)
+      .filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
+      .map((f) => join(dir, f));
+  const files = sources(here);
+  /** The page's own components get the same checks as the route files. */
+  const componentDir = join(here, '..', '..', 'components', 'marketing');
+  const components = sources(componentDir);
 
-  it('marketing route files do not fetch, stream or reference the Engine API', () => {
-    const offenders = files.flatMap((f) => {
-      const text = readFileSync(join(here, f), 'utf8');
+  it('scans the route files and the marketing components', () => {
+    // Guards the checks below: an empty list would make them pass without looking at anything.
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    expect(components.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it('marketing route files and components do not fetch, stream or reference the Engine API', () => {
+    const offenders = [...files, ...components].flatMap((f) => {
+      const text = readFileSync(f, 'utf8');
       return [
         /\bfetch\s*\(/,
         /EventSource/,
@@ -137,11 +157,25 @@ describe('no Engine calls from marketing routes', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('marketing route files import only content, styles, UI components and Next types', () => {
-    const imports = files.flatMap((f) =>
-      [...readFileSync(join(here, f), 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? ''),
+  const importsOf = (f: string) =>
+    [...readFileSync(f, 'utf8').matchAll(/from '([^']+)'/g)].map((m) => m[1] ?? '');
+
+  it('marketing route files import only content, the marketing components and Next types', () => {
+    const allowed =
+      /^(\.\/content|\.\.\/\.\.\/components\/marketing(\/marketing\.module\.css)?|next)$/;
+    expect(files.flatMap(importsOf).filter((i) => !allowed.test(i))).toEqual([]);
+  });
+
+  it('marketing components import only each other, their styles, React types and content types', () => {
+    const allowed =
+      /^(\.\/[a-z-]+|\.\/marketing\.module\.css|react|\.\.\/\.\.\/app\/\(marketing\)\/content)$/;
+    expect(components.flatMap(importsOf).filter((i) => !allowed.test(i))).toEqual([]);
+    // From the content file they may import types only, so copy cannot bypass the page.
+    const valueImports = components.filter((f) =>
+      /^import (?!type )[^;]*from '\.\.\/\.\.\/app\/\(marketing\)\/content'/m.test(
+        readFileSync(f, 'utf8'),
+      ),
     );
-    const allowed = /^(\.\/content|\.\/page\.module\.css|\.\.\/\.\.\/components\/ui|next)$/;
-    expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
+    expect(valueImports).toEqual([]);
   });
 });

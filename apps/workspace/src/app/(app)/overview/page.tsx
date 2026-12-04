@@ -1,18 +1,43 @@
 import type { Metadata } from 'next';
-import { PageHeader, SectionGuard } from '../../../components/shell';
-import { EmptyState } from '../../../components/ui';
+import { Dashboard } from '../../../components/dashboard/dashboard';
+import { FailureState, PageHeader, SectionGuard } from '../../../components/shell';
+import { engineGet } from '../../../lib/engine';
+import { engineContext, requireSession } from '../../../lib/engine-server';
 
 export const metadata: Metadata = { title: 'Overview' };
+
+/**
+ * Factory dashboard. Reads `GET /v1/overview` (counts and recent runs of the active org) and,
+ * when the role allows it, `GET /v1/projects`. Every value on the page is Engine data.
+ */
+async function OverviewBody() {
+  const ctx = await engineContext();
+  const session = await requireSession();
+  const permissions = session.ok ? session.me.permissions : [];
+  const [overview, projects] = await Promise.all([
+    engineGet(ctx, 'getOverview'),
+    permissions.includes('projects.read')
+      ? engineGet(ctx, 'listProjects', {}, { limit: '4' })
+      : Promise.resolve(null),
+  ]);
+  if (!overview.ok) return <FailureState failure={overview} />;
+  return (
+    <Dashboard
+      overview={overview.data}
+      projects={projects !== null && projects.ok ? projects.data.items : null}
+      canCreate={permissions.includes('projects.create')}
+    />
+  );
+}
 
 export default function OverviewPage() {
   return (
     <SectionGuard href="/overview">
-      <PageHeader title="Overview" />
-      <EmptyState
-        title="No dashboard in this build"
-        description="The factory dashboard is not part of the current scope. Open Projects to see real projects and their runs."
-        action={<a href="/projects">Go to Projects</a>}
+      <PageHeader
+        title="Workspace"
+        lede="Your factory runs, approvals and verifications in one place."
       />
+      <OverviewBody />
     </SectionGuard>
   );
 }

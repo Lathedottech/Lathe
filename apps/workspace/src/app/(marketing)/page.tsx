@@ -1,187 +1,129 @@
 import type { Metadata } from 'next';
-import { Badge, Card, TopNav } from '../../components/ui';
 import {
-  ARCHITECTURE,
-  CAPABILITIES,
-  FOOTER_LINKS,
-  GET_STARTED_URL,
+  ButtonLink,
+  Card,
+  Footer,
+  Hero,
+  Icon,
+  InfoPanel,
+  Navbar,
+  StepsRow,
+} from '../../components/marketing';
+import styles from '../../components/marketing/marketing.module.css';
+import {
+  BRAND,
+  BUILT_WITH_KIRO,
+  FINAL_CTA,
+  FOOTER_COLUMNS,
   HERO,
-  KIRO,
+  KIROWEEN,
+  KIRO_LOGO_SRC,
   NAV,
-  REPO_URL,
-  STATUS_LABEL,
+  NAV_ACTIONS,
+  SOCIAL,
   WORKFLOW,
-  evidenceUrl,
   type Claim,
-  type ClaimStatus,
 } from './content';
-import styles from './page.module.css';
 
 export const metadata: Metadata = {
   title: { absolute: 'Lathe: your mini software factory' },
   description: HERO.lead,
 };
 
-function StatusBadge({ status }: { status: ClaimStatus }) {
+function ClaimCard({ claim }: { readonly claim: Claim }) {
   return (
-    <span className={styles.status} data-status={status}>
-      <Badge tone={status === 'built' ? 'accent' : 'neutral'}>{STATUS_LABEL[status]}</Badge>
-    </span>
-  );
-}
-
-function Evidence({ items }: { items: readonly string[] }) {
-  return (
-    <p className={styles.evidence}>
-      Evidence:{' '}
-      {items.map((e, i) => (
-        <span key={e}>
-          {i > 0 && ', '}
-          <a href={evidenceUrl(e)}>
-            {e.startsWith('https://') ? e.replace(`${REPO_URL}/`, '') : e}
-          </a>
-        </span>
-      ))}
-    </p>
-  );
-}
-
-function ClaimCard({ claim }: { claim: Claim }) {
-  return (
-    <Card title={claim.title} level={3} actions={<StatusBadge status={claim.status} />}>
-      <p className={styles.text}>{claim.text}</p>
-      <Evidence items={claim.evidence} />
+    <Card icon={claim.icon} title={claim.title}>
+      <p>{claim.text}</p>
     </Card>
   );
 }
 
-const LinkButton = ({
-  href,
-  primary,
-  children,
-}: {
-  href: string;
-  primary?: boolean;
-  children: string;
-}) => (
-  <a href={href} className={primary ? styles.ctaPrimary : styles.ctaSecondary}>
-    {children}
-  </a>
-);
-
 /**
- * Public landing page (task P9-01). Static: no Engine call, no sign-in.
- * Every statement comes from `content.ts`, which lists its evidence.
+ * Public landing page (task P9-01). Static: no Engine call, no sign-in, no client JavaScript.
+ * Every statement about Lathe comes from `content.ts`.
  */
 export default function LandingPage() {
   return (
-    <>
-      <a href="#main" className={styles.skip}>
-        Skip to content
-      </a>
-      <TopNav
-        label="Main"
-        brand={
-          <a href="/" className={styles.brand}>
-            Lathe
-          </a>
-        }
-        items={NAV}
-        actions={
-          <LinkButton href={GET_STARTED_URL} primary>
-            Get started
-          </LinkButton>
-        }
-      />
+    <div className={styles.backdrop}>
+      <div className={styles.frame}>
+        <a href="#main" className={styles.skip}>
+          Skip to content
+        </a>
+        <Navbar
+          brand={BRAND.name}
+          links={NAV}
+          signUp={NAV_ACTIONS.signUp}
+          primary={NAV_ACTIONS.primary}
+        />
 
-      <main id="main" className={styles.main}>
-        <section className={styles.hero} aria-labelledby="hero-title">
-          <h1 id="hero-title" className={styles.heroTitle}>
-            {HERO.title}
-          </h1>
-          <p className={styles.lead}>{HERO.lead}</p>
-          <div className={styles.ctas}>
-            <LinkButton href={GET_STARTED_URL} primary>
-              Get started
-            </LinkButton>
-            <LinkButton href={REPO_URL}>View on GitHub</LinkButton>
-          </div>
-          <p className={styles.notice} role="note">
-            {HERO.notice}
-          </p>
-        </section>
+        <main id="main" className={styles.main}>
+          <Hero {...HERO} />
 
-        <section id="how-it-works" className={styles.section} aria-labelledby="how-title">
-          <div className={styles.sectionHead}>
-            <h2 id="how-title">How it works</h2>
-            <StatusBadge status={WORKFLOW.status} />
-          </div>
-          <p className={styles.text}>{WORKFLOW.intro}</p>
-          <ol className={styles.steps}>
-            {WORKFLOW.steps.map((s, i) => (
-              <li key={s.name} className={styles.step}>
-                <span className={styles.stepNumber} aria-hidden="true">
-                  {i + 1}
-                </span>
-                <span className={styles.stepName}>{s.name}</span>
-                <span className={styles.stepText}>{s.text}</span>
-              </li>
-            ))}
-          </ol>
-          <Evidence items={WORKFLOW.evidence} />
-        </section>
+          <StepsRow id="how-it-works" title={WORKFLOW.title} steps={WORKFLOW.steps} />
 
-        <section id="product" className={styles.section} aria-labelledby="product-title">
-          <h2 id="product-title">What exists today</h2>
-          <div className={styles.grid}>
-            {CAPABILITIES.map((c) => (
-              <ClaimCard key={c.id} claim={c} />
-            ))}
-          </div>
-        </section>
+          <InfoPanel
+            id="kiroween"
+            icon="ghost"
+            logo={KIRO_LOGO_SRC}
+            title={KIROWEEN.title}
+            subtitle={KIROWEEN.subtitle}
+          >
+            <div className={styles.grid}>
+              {KIROWEEN.cards.map((c) => (
+                <ClaimCard key={c.id} claim={c} />
+              ))}
+            </div>
+          </InfoPanel>
 
-        <section id="architecture" className={styles.section} aria-labelledby="arch-title">
-          <h2 id="arch-title">Architecture</h2>
-          <p className={styles.text}>
-            A TypeScript modular monolith. Agents and verifiers run in separate, short-lived
-            containers. <a href={`${REPO_URL}/blob/main/ARCHITECTURE.md`}>Read the architecture</a>.
-          </p>
-          <div className={styles.grid}>
-            {ARCHITECTURE.map((c) => (
-              <ClaimCard key={c.id} claim={c} />
-            ))}
-          </div>
-        </section>
+          <InfoPanel
+            id="kiro"
+            accent="violet"
+            icon="briefcase"
+            title={BUILT_WITH_KIRO.title}
+            subtitle={BUILT_WITH_KIRO.subtitle}
+          >
+            <ul className={styles.chips}>
+              {BUILT_WITH_KIRO.chips.map((chip) => (
+                <li key={chip.path}>
+                  <span className={styles.chip}>
+                    <span className={styles.chipCheck}>
+                      <Icon name="check" size={14} />
+                    </span>
+                    <span className={styles.chipText}>
+                      <span className={styles.chipLabel}>{chip.label}</span>
+                      <span className={styles.chipDetail}>{chip.detail}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </InfoPanel>
 
-        <section id="kiro" className={styles.section} aria-labelledby="kiro-title">
-          <h2 id="kiro-title">Kiro and Kiroween 2026</h2>
-          <div className={styles.grid}>
-            {KIRO.map((c) => (
-              <ClaimCard key={c.id} claim={c} />
-            ))}
-          </div>
-        </section>
+          <section className={`${styles.final} ${styles.reveal}`} aria-labelledby="final-title">
+            <div className={styles.finalText}>
+              <h2 id="final-title" className={styles.sectionTitle}>
+                {FINAL_CTA.title}
+              </h2>
+              <p className={styles.sectionSubtitle}>{FINAL_CTA.text}</p>
+            </div>
+            <div className={styles.heroActions}>
+              <ButtonLink href={FINAL_CTA.primary.href} arrow>
+                {FINAL_CTA.primary.label}
+              </ButtonLink>
+              <ButtonLink href={FINAL_CTA.secondary.href} variant="outline">
+                {FINAL_CTA.secondary.label}
+              </ButtonLink>
+            </div>
+          </section>
+        </main>
 
-        <section className={styles.final} aria-labelledby="final-title">
-          <h2 id="final-title">Follow the build</h2>
-          <p className={styles.text}>The code, the decisions and the evidence are in the open.</p>
-          <LinkButton href={GET_STARTED_URL} primary>
-            Get started
-          </LinkButton>
-        </section>
-      </main>
-
-      <footer className={styles.footer}>
-        <nav aria-label="Footer">
-          <ul className={styles.footerList}>
-            {FOOTER_LINKS.map((l) => (
-              <li key={l.href}>
-                <a href={l.href}>{l.label}</a>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </footer>
-    </>
+        <Footer
+          brand={BRAND.name}
+          tagline={BRAND.tagline}
+          columns={FOOTER_COLUMNS}
+          social={SOCIAL}
+        />
+      </div>
+    </div>
   );
 }

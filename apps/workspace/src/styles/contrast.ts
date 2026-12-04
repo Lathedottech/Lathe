@@ -85,4 +85,21 @@ export const PAIRS: readonly ContrastPair[] = [
   { fg: '--diff-remove-text', bg: '--diff-remove-bg', min: 4.5, use: 'diff removed line' },
   { fg: '--border-strong', bg: '--surface-page', min: 3, use: 'form control border' },
   { fg: '--border-strong', bg: '--surface-raised', min: 3, use: 'form control border on card' },
+  // Workspace shell and dashboard. Text and status colors on the dashboard surface and the hero.
+  { fg: '--ws-text', bg: '--ws-page', min: 4.5, use: 'workspace headings and values' },
+  { fg: '--ws-text-muted', bg: '--ws-page', min: 4.5, use: 'workspace secondary copy' },
+  { fg: '--ws-violet-300', bg: '--ws-page', min: 4.5, use: 'workspace accent text' },
+  { fg: '--status-success-text', bg: '--ws-page', min: 4.5, use: 'workspace positive trend' },
+  { fg: '--status-danger-text', bg: '--ws-page', min: 4.5, use: 'workspace negative trend' },
+  { fg: '--ws-page', bg: '--ws-button-bg', min: 4.5, use: 'workspace white button' },
+  { fg: '--ws-text', bg: '--ws-hero-start', min: 4.5, use: 'hero banner text' },
+  { fg: '--ws-text', bg: '--ws-hero-end', min: 4.5, use: 'hero banner text, deep end' },
+  // Marketing page (P9-01). Glass cards are 5 % white over --mk-page, a little lighter than the
+  // page, which only raises the contrast of light text, so the page itself is the worst case.
+  { fg: '--mk-text', bg: '--mk-page', min: 4.5, use: 'marketing headings and body' },
+  { fg: '--mk-text-muted', bg: '--mk-page', min: 4.5, use: 'marketing secondary copy' },
+  { fg: '--mk-violet-400', bg: '--mk-page', min: 4.5, use: 'marketing badge and links' },
+  { fg: '--mk-violet-300', bg: '--mk-page', min: 4.5, use: 'marketing status text' },
+  { fg: '--mk-button-text', bg: '--mk-button-bg', min: 4.5, use: 'marketing white button' },
+  { fg: '--mk-violet-400', bg: '--mk-page', min: 3, use: 'marketing focus ring' },
 ];

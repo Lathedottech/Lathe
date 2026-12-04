@@ -1,42 +1,46 @@
-# Landing page claims (P9-01)
+﻿# Landing page claims (P9-01)
 
-Every statement on the landing page and the artifact that proves it. The page text lives in `apps/workspace/src/app/(marketing)/content.ts`; this table must list every claim id there (checked by `landing.test.tsx`). Person A signs off this list before the page is final (Dec 1).
+Every statement on the landing page and the artifact that proves it. The page text lives in `apps/workspace/src/app/(marketing)/content.ts`; this table must list every claim id there with the same status (checked by `landing.test.tsx`). Person A signs off this list before the page is final (Dec 1).
 
 Status values:
 - **Built and tested**: merged on `main`, with tests.
-- **In review**: code exists in an open pull request, not merged.
+- **In review**: partly merged, or in an open pull request. The page says "In review".
 - **Planned**: designed in the repository, not built. The page says "Planned".
 
-Not allowed on the page: pricing, invented numbers or metrics, "production ready", deployment claims, screenshots that are not real captures.
+Not allowed on the page: pricing, invented numbers or metrics, "production ready", deployment claims, screenshots that are not real captures, links to pages that do not exist, a "Watch demo" button before the video exists.
+
+Statuses checked against `origin/main` at `9a0d6ec` (Dec 1).
 
 | Claim id | Section | Status | Evidence | Sign-off |
 |---|---|---|---|---|
-| `workflow-loop` | How it works | Planned | `docs/architecture/05-verification-repair-loop.md`, `docs/adr/0002-kiro-integration-via-acp.md` | pending |
-| `tenant-isolation` | What exists today | Built and tested | `packages/application-foundation/migrations/0002_tenancy_rls.sql`, `packages/application-foundation/src/tenancy/tenancy.integration.test.ts`, `docs/reports/P1-02-backend.md` | pending |
-| `deny-by-default` | What exists today | Built and tested | `packages/application-foundation/src/authz/action.ts`, `src/authz/policy.test.ts`, `src/authz/authz.integration.test.ts`, `docs/reports/P1-05-backend.md` | pending |
-| `auth-and-orgs` | What exists today | Built and tested | `packages/application-foundation/src/auth/auth.integration.test.ts`, `src/orgs/orgs.integration.test.ts`, `docs/reports/P1-03-backend.md` | pending |
-| `audit-log` | What exists today | Built and tested | `packages/application-foundation/src/audit/audit.ts`, `src/db/schema.integration.test.ts` | pending |
-| `verification-harness` | What exists today | In review | PR #5 (P2-01, P2-02). The P2-02 parser fix is still open | pending |
-| `kiro-sandbox` | What exists today | Built and tested | `docs/spikes/kiro-acp.md`, `scripts/spikes/kiro-sandbox/docker-run-args.json`, `docs/adr/0003-kiro-authentication-for-automation.md` | pending |
-| `arch-foundation` | Architecture | Built and tested | `packages/application-foundation/src/index.ts` | pending |
-| `arch-contracts` | Architecture | Built and tested | `packages/shared-contracts/src/api.ts` | pending |
-| `arch-harness` | Architecture | In review | PR #5 | pending |
-| `arch-engine` | Architecture | Planned | `docs/architecture/02-factory-engine.md` | pending |
-| `arch-delivery` | Architecture | Planned | `docs/architecture/06-github-delivery.md` | pending |
-| `arch-workspace` | Architecture | In review | `docs/design/design-system.md`, `docs/design/wireframes.md` (P9-00, in review) | pending |
-| `kiro-dev-time` | Kiro | Built and tested | `.kiro/agents`, `.kiro/steering`, `.kiro/specs`, `docs/kiro-usage.md` | pending |
-| `kiro-runtime` | Kiro | In review | `docs/adr/0002-kiro-integration-via-acp.md`, `docs/spikes/kiro-acp.md` (adapter is P4-01) | pending |
+| `workflow-loop` | How it works | In review | `services/factory-engine/src/orchestrator/state-machine.ts`, `src/pipeline/plan.ts`, `src/pipeline/build.ts` (merged); verify and repair in PR #44, #45 | pending |
+| `kiroween-problem` | Kiroween 2026 | Built and tested | `packages/verification-harness/src/gates/protected-paths.ts`, `services/factory-engine/src/pipeline/protected-paths.ts` | pending |
+| `kiroween-playful` | Kiroween 2026 | Planned | `docs/handoffs/architect-to-frontend-ui-reference.md` (ghost guide is P9-09, not started) | pending |
+| `kiroween-impact` | Kiroween 2026 | Built and tested | `LICENSE`, `templates/app-starter`, `packages/application-foundation/src/index.ts` | pending |
+| `kiro-dev-time` | Built with Kiro | Built and tested | `.kiro/specs`, `.kiro/hooks`, `.kiro/steering`, `.kiro/agents`, `docs/kiro-usage.md` | pending |
 
 ## Notes for the sign-off
 
-- `kiro-sandbox` is marked Built: the spike ran Kiro over ACP in the hardened container and recorded the result. The production sandbox (egress allow-list, pinned image) is P4-02 and is not claimed.
-- `kiro-runtime` is In review, not Built: only the spike exists; the adapter that the Engine uses (P4-01) does not.
-- `verification-harness` must not move to Built until PR #5 merges with the P2-02 parser fix.
+- `kiro-runtime` stays In review: the adapter (P4-01) is merged and tested against the fake ACP server, but no real Kiro CLI run is recorded.
+- `kiroween-playful` is Planned: the ghost guide (P9-09) is not started. The card says so.
+
+## Left out of the page on purpose
+
+| Item from the design brief | Why |
+|---|---|
+| "production-ready applications" in the hero | Not allowed (see above); Lathe delivers draft pull requests a person merges |
+| "Watch demo" button | No video yet; added after P10-04 |
+| "Sign in" button | The Engine is not hosted publicly, so a public sign-in would lead to a page that cannot work |
+| Footer links Pricing, Solutions, Integrations, Blog, Examples, About, Contact, Careers, LinkedIn, YouTube | No such pages exist; pricing is not allowed |
+| Kiroween judging criteria and the submission checklist (API keys, video, 30-second test, deadlines) | Internal submission notes, not a visitor's concern; kept in `docs/` |
 
 ## Sections not on the page yet
 
 | Section (task text) | Why it is missing | When |
 |---|---|---|
-| Showcase of Support Desk and Team Operations | the apps do not exist | after P6-01 / P7-02, with real screenshots |
-| Workspace screenshots | the Workspace screens do not exist | after P9-03 and P9-06 |
+| Screenshots of Support Desk, Team Operations and the Workspace | Only real captures are allowed; none are taken yet | after P9-06 merges |
 | "Watch demo" | no video yet | after P10-04 |
+
+## Sections removed from the page
+
+The "What exists today" and "Architecture" sections were removed at the owner's request. Their claims are no longer on the page, so their rows are gone from this table.
