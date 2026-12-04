@@ -12,9 +12,9 @@
 </div>
 
 > [!NOTE]
-> **Pre-alpha. Built for Kiroween 2026, Skeleton Crew category.**
-> Partial today: the pnpm/TypeScript monorepo scaffold and the architecture decision records.
-> Proposed: Factory Engine, Kiro runtime adapter, verification harness, Workspace UI, GitHub delivery, and both reference apps.
+> **Built for Kiroween 2026, Skeleton Crew category.**
+> Live today: the Support Desk and Team Operations apps on Vercel, and the public landing page. Sign-in works on both apps with seeded demo accounts.
+> The factory run (build, debug, verify, ship) is tested locally with fakes and a live Docker verifier test. The Engine is not hosted, so the public site cannot start a run, and a real Kiro run is not yet verified.
 > Status per task lives in [TASKLIST.md](TASKLIST.md#status). Nothing below is described as working unless a task report says so.
 
 ## What Lathe is
@@ -87,8 +87,8 @@ templates/app-starter/         starter copied when creating a new app
 
 Two distinct applications, in two separate folders, built on the same foundation to show the skeleton's range:
 
-- **Support Desk** (`apps/support-desk/`): tickets, assignments, SLA tracking, approvals, organizations, roles and permissions. Proposed.
-- **Team Operations** (`apps/team-operations/`): projects, tasks, teams, shared resources and hierarchical permissions (org → team → project). Proposed.
+- **Support Desk** (`apps/support-desk/`): tickets, SLA tracking, organizations, roles and permissions. Live on Vercel with seeded demo accounts.
+- **Team Operations** (`apps/team-operations/`): teams, projects, tasks and scopes. Live on Vercel with seeded demo accounts.
 
 Both import the same `packages/application-foundation`. Copying foundation code into an app is treated as a defect.
 
@@ -103,7 +103,7 @@ pnpm lint
 pnpm test
 ```
 
-Today these commands check the scaffold only. There is no runnable product yet.
+These commands check the whole monorepo: typecheck, lint, and unit tests. To run the apps locally, see docs/setup/local-dev.md once P11-02 is merged.
 
 ## How Kiro is used
 

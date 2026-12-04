@@ -60,10 +60,16 @@ Only tasks that have started are listed. **Every task not listed is Not started.
 | P8-01 Branch, commit, draft PR | In review | #47 | No real GitHub call; not wired in the Engine composition root |
 | P8-02 CI verify workflow | Done | #38 | |
 | P9-00 Design system and wireframes | Done | #13, UI reference in #31 | |
-| P9-01 Public landing page | In progress | Skeleton merged in #16 | Final version due Dec 1 |
+| P9-01 Public landing page | In review | #66 merged; follow-up PR open (Solutions section, repo quickstart, landing-only routes) | Follow-up deploy needs `LATHE_LANDING_ONLY=1` on the workspace project |
 | P9-02 Workspace shell and navigation | Done | #39 | |
+| P5-08 Composition root and end-to-end fake run | In review | #53 | Security review: changes requested (M1 harness patch check, M2 egress allow-list, M3 check-sandbox probes); depends on the #45 fix |
+| P11-03 Deploy artifacts and Neon and Vercel setup | Reported | 	ask/P11-03-deploy-artifacts; support-desk and team-operations live on Vercel; workspace live | Workspace serves full routes until LATHE_LANDING_ONLY=1; F-001 and F-005 open |
+| P11-04 Security checklist and open findings | In review | 	ask/P11-04-security-checklist (PR open) | Final pass in P11-09 |
+| P11-06 Deploy both apps and the landing page | In progress | Deployed as part of P11-03; no separate report yet | Needs its own report |
+| P11-07 Cross-tenant check on the live URLs | Reported | 	ests/e2e/deployed/cross-tenant.ts; passed on both live apps | Undeclared ticket routes and the workspace app not covered |
+| P11-09 Security final pass | In progress | 	ask/P11-09-security-final | A decides F-001, F-002, F-004, F-005, F-006 and F-010 |
 
-Not started: P0-09, P5-06, P5-07, P6-03, P6-04, P6-05, P7-03, P7-04, P9-03 to P9-08, P10-01 to P10-04, and Team C tasks P11-01 to P11-12 (P10-01 to P10-03 are delivered through P11-03, P11-04, P11-06, P11-08 and P11-09).
+Not started: P0-09, P5-06, P5-07, P6-03, P6-04, P6-05, P7-03, P7-04, P9-03 to P9-08, P9-10, P10-02, P10-03, P10-04, P11-01, P11-02, P11-05, P11-08, P11-10, P11-11, P11-12.
 
 ### Next dependency-ready tasks
 
