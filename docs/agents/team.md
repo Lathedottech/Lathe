@@ -47,16 +47,16 @@ Agent definitions: `.kiro/agents/*.md`. Rules for the team: `.kiro/steering/` (r
 | `templates/app-starter/src/{app,components,styles}/**`, `templates/app-starter/package.json`, `scripts/new-app.ts` | frontend | |
 | `apps/support-desk/src/{tickets,sla,approvals,kb,db}/**`, `apps/team-operations/src/{teams,projects,tasks,resources,db}/**`, migrations, app `package.json` | backend | |
 | `apps/support-desk/src/{app,components,styles}/**`, `apps/team-operations/src/{app,components,styles}/**` | frontend | |
-| `apps/workspace/**` (routes `(marketing)` and `(app)`), `docs/design/**`, `tests/e2e/**` | frontend | |
+| `apps/workspace/**` (routes `(marketing)` and `(app)`), `docs/design/**`, `tests/e2e/**` | frontend | `tests/e2e/**` is B's. The final landing page (P9-01) and the Workspace visual pass (P9-10) are A's |
 | `packages/verification-harness/**`, `tests/harness-selftest/**` | verification | **Protected.** Nobody else writes |
 | `.github/**`, `.kiro/hooks/**` | devops | **Protected.** Verification workflow content is requested by handoff from `verification` |
 | `.kiro/settings/mcp.json` | architect | Added only after a recorded decision; devops reviews secrets handling |
-| Root config, lockfile, `infra/**` except `infra/deploy/**`, `scripts/**` except those above | devops | Person B |
-| `specs/**` (product specs that Lathe runs; not `.kiro/specs/`) | architect (spec author) | Person C writes; A approves each spec |
-| `infra/deploy/**`, `tests/e2e/deploy-smoke/**`, `tests/e2e/deployed/**` | devops (deploy), verification (black-box checks) | Person C. Checks never import harness code; they may run `lathe-verify` as a process. `security` and `architect` review, B consulted |
-| `docs/judge-guide.md` | documentation | Person C |
-| `SECURITY.md`, `docs/security/**` | security | |
-| `README.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `IMPLEMENTATION_PLAN.md`, `TASKLIST.md` (status), `docs/architecture/**`, `docs/demo/**`, `docs/setup/**`, `docs/kiro-usage.md`, `docs/backlog/**`, `packages/application-foundation/README.md` | documentation | |
+| Root config, lockfile, `infra/**`, `scripts/**` except those above | devops | Person B, including `infra/deploy/**` |
+| `specs/**` (product specs that Lathe runs; not `.kiro/specs/`) | architect (spec author) | Person A writes and approves each spec; B reviews |
+| `infra/deploy/**`, `tests/e2e/deploy-smoke/**`, `tests/e2e/deployed/**` | devops (deploy), verification (black-box checks) | Person B (from Dec 1). Checks never import harness code; they may run `lathe-verify` as a process. `security` and `architect` review, A consulted |
+| `docs/judge-guide.md` | documentation | Person B |
+| `SECURITY.md`, `docs/security/**` | security | Person B prepares `docs/security/**`; A signs |
+| `README.md`, `CONTRIBUTING.md`, `ROADMAP.md`, `IMPLEMENTATION_PLAN.md`, `TASKLIST.md` (status), `docs/architecture/**`, `docs/demo/**`, `docs/setup/**`, `docs/kiro-usage.md`, `docs/backlog/**`, `packages/application-foundation/README.md` | documentation | `docs/demo/**` is A's. `README.md` (from Nov 30), `docs/setup/**`, `docs/kiro-usage.md` and the TASKLIST status table are B's |
 | `docs/reports/**`, `docs/handoffs/**` | any role (own files only) | Name files with your role |
 | `docs/reviews/**` | architect, security, verification | One file per review |
 
@@ -69,7 +69,7 @@ The rules live in one place: [.kiro/steering/agent-workflow.md](../../.kiro/stee
 
 ## 4b. Humans
 
-Three people drive the agent team: **A** (lead, architect), **B** (fullstack) and **C** (release and platform readiness, Marouan Ben, added Nov 27). C owns `specs/**`, `infra/deploy/**`, `tests/e2e/**`, `docs/setup/**`, `docs/security/**`, `docs/demo/**`, `docs/kiro-usage.md`, `docs/judge-guide.md`, `README.md` from Nov 30, and status edits in `TASKLIST.md`. Status: Proposed. Tracks, human review policy, cadence and cut ladder: [two-person-plan.md](two-person-plan.md).
+Two people drive the agent team: **A** (lead, architect) and **B** (fullstack). B owns `infra/deploy/**`, `tests/e2e/**`, `docs/setup/**`, `docs/security/**` (A signs), `docs/judge-guide.md`, `README.md` from Nov 30, and status edits in `TASKLIST.md`. A owns `specs/**` and `docs/demo/**`. Status: Proposed. Tracks, human review policy, cadence and cut ladder: [two-person-plan.md](two-person-plan.md).
 
 ## 5. Known risks of this team design
 
