@@ -13,6 +13,7 @@ const Identifier = z
 const Database = {
   POSTGRES_HOST: z.string().min(1).default('127.0.0.1'),
   POSTGRES_PORT: z.coerce.number().int().min(1).max(65_535).default(5432),
+  POSTGRES_SSL: z.enum(['disable', 'require']).default('disable'),
   POSTGRES_DB: Identifier,
   LATHE_APP_DB: Identifier.optional(),
 };

@@ -1,4 +1,4 @@
-import { createAuth, type ActionDeps } from '@lathe/application-foundation';
+import { createAuth, type ActionDeps, pgSslOption } from '@lathe/application-foundation';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import { readAppEnv } from './env';
@@ -17,6 +17,7 @@ export function getDeps(): AppDeps {
   const env = readAppEnv();
   const pool = new pg.Pool({
     host: env.POSTGRES_HOST,
+    ...pgSslOption(env.POSTGRES_SSL),
     port: env.POSTGRES_PORT,
     database: env.database,
     user: env.LATHE_DB_APP_ROLE,

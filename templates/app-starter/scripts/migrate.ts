@@ -4,7 +4,7 @@
  */
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { runMigrations } from '@lathe/application-foundation';
+import { runMigrations, pgSslOption } from '@lathe/application-foundation';
 import pg from 'pg';
 import { readOwnerEnv, type EnvSource } from '../src/server/env';
 
@@ -14,6 +14,7 @@ export async function migrate(source: EnvSource = process.env): Promise<string[]
   const env = readOwnerEnv(source);
   const client = new pg.Client({
     host: env.POSTGRES_HOST,
+    ...pgSslOption(env.POSTGRES_SSL),
     port: env.POSTGRES_PORT,
     database: env.database,
     user: env.LATHE_DB_OWNER_ROLE,

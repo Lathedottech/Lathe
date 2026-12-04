@@ -30,3 +30,6 @@ Thumbs.db
 worktrees/
 
 # NOTE: never ignore .kiro/. Kiroween rules require it in the repository.
+.vercel
+.vercel
+.env*
